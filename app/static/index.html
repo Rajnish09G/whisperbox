@@ -189,21 +189,38 @@ document.getElementById('messageForm').onsubmit = async e => {
 
         if (!r.ok) throw Error(d.detail || 'Could not send.');
 
-        document.getElementById('result').classList.remove('hidden');
-
         const result = document.getElementById('result');
+        result.replaceChildren();
+        result.classList.remove('hidden');
 
-    result.replaceChildren();
+        const message = document.createElement('p');
+        message.textContent = 'Your anonymous message was sent successfully! 💜';
 
-    const message = document.createElement('p');
-    message.textContent =
-    'Message sent! Save this private receipt link to check for a reply:';
+        const description = document.createElement('p');
+        description.textContent =
+            'Want to check whether you received a reply? Use your private button below.';
 
-    const a = document.createElement('a');
-    a.href = d.receipt_url;
-    a.textContent = location.origin + d.receipt_url;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'primary';
+        button.textContent = 'View Your Reply 💜';
 
-    result.append(message, a);
+        const receiptUrl = new URL(d.receipt_url, window.location.origin);
+
+        if (receiptUrl.origin !== window.location.origin) {
+            throw Error('Invalid receipt link.');
+        }
+
+        button.onclick = () => {
+            window.location.assign(receiptUrl.href);
+        };
+
+        const reminder = document.createElement('p');
+        reminder.className = 'small';
+        reminder.textContent =
+            'Keep this private receipt link safe. You will need it to check your reply later.';
+
+        result.append(message, description, button, reminder);
 
         document.getElementById('messageForm').reset();
 
