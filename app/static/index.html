@@ -191,12 +191,19 @@ document.getElementById('messageForm').onsubmit = async e => {
 
         document.getElementById('result').classList.remove('hidden');
 
-        document.getElementById('result').innerHTML =
-            'Message sent! Save this private receipt link to check for a reply:<br><a id="receipt"></a>';
+        const result = document.getElementById('result');
 
-        const a = document.getElementById('receipt');
-        a.href = d.receipt_url;
-        a.textContent = location.origin + d.receipt_url;
+    result.replaceChildren();
+
+    const message = document.createElement('p');
+    message.textContent =
+    'Message sent! Save this private receipt link to check for a reply:';
+
+    const a = document.createElement('a');
+    a.href = d.receipt_url;
+    a.textContent = location.origin + d.receipt_url;
+
+    result.append(message, a);
 
         document.getElementById('messageForm').reset();
 

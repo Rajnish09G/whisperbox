@@ -1,6 +1,9 @@
+
 import hashlib
+import hmac
 import os
 import secrets
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -11,54 +14,127 @@ from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from .database import Base, engine, get_db
-from .models import Message
+from .models import Message, LoginAttempt, MessageRateLimit
+
 
 BASE_DIR = Path(__file__).resolve().parent
+
+session_secret = os.getenv("SECRET_KEY")
+
+if not session_secret or len(session_secret) < 32:
+    raise RuntimeError(
+        "SECRET_KEY must be set and contain at least 32 characters."
+    )
+
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title=os.getenv("APP_NAME", "WhisperBox"))
+
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("SECRET_KEY", "development-only-change-me"),
+    secret_key=session_secret,
+    max_age=3600,
     same_site="lax",
     https_only=os.getenv("COOKIE_HTTPS_ONLY", "false").lower() == "true",
+    session_cookie="whisperbox_session",
 )
+
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+
 
 class MessageIn(BaseModel):
     body: str = Field(min_length=1, max_length=1500)
     instagram: Optional[str] = Field(default=None, max_length=80)
 
+
 class LoginIn(BaseModel):
-    username: str
-    password: str
+    username: str = Field(min_length=1, max_length=150)
+    password: str = Field(min_length=1, max_length=150)
+
 
 class ReplyIn(BaseModel):
     reply: str = Field(min_length=1, max_length=1500)
+
 
 def require_owner(request: Request):
     if not request.session.get("owner"):
         raise HTTPException(status_code=401, detail="Please log in.")
     return True
 
+
 def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def get_login_ip_hash(request: Request) -> str:
+    if not request.client:
+        raise HTTPException(
+            status_code=503,
+            detail="Cannot identify client."
+        )
+
+    client_ip = request.client.host
+
+    return hmac.new(
+        session_secret.encode("utf-8"),
+        client_ip.encode("utf-8"),
+        hashlib.sha256
+    ).hexdigest()
+
+
+def get_login_attempt(db: Session, ip_hash: str, now: datetime):
+    statement = pg_insert(LoginAttempt).values(
+        ip_hash=ip_hash,
+        failed_attempts=0,
+        window_started_at=now,
+        blocked_until=None
+    ).on_conflict_do_nothing(index_elements=["ip_hash"])
+
+    db.execute(statement)
+
+    return db.execute(
+        select(LoginAttempt)
+        .where(LoginAttempt.ip_hash == ip_hash)
+        .with_for_update()
+    ).scalar_one()
+
+
+def get_message_rate_limit(db: Session, ip_hash: str, now: datetime):
+    statement = pg_insert(MessageRateLimit).values(
+        ip_hash=ip_hash,
+        message_count=0,
+        window_started_at=now
+    ).on_conflict_do_nothing(index_elements=["ip_hash"])
+
+    db.execute(statement)
+
+    return db.execute(
+        select(MessageRateLimit)
+        .where(MessageRateLimit.ip_hash == ip_hash)
+        .with_for_update()
+    ).scalar_one()
+
 
 @app.get("/")
 def home():
     return FileResponse(BASE_DIR / "static" / "index.html")
 
+
 @app.get("/admin")
 def admin_page():
     return FileResponse(BASE_DIR / "static" / "admin.html")
 
+
 @app.get("/reply/{token}")
 def reply_page(token: str):
     return FileResponse(BASE_DIR / "static" / "reply.html")
+
 
 @app.get("/api/profile")
 def profile():
@@ -68,22 +144,59 @@ def profile():
         "instagram": os.getenv("INSTAGRAM_PROFILE", "")
     }
 
+
+
 @app.post("/api/messages")
-def create_message(payload: MessageIn, db: Session = Depends(get_db)):
+def create_message(
+    payload: MessageIn,
+    request: Request,
+    db: Session = Depends(get_db)
+):
     body = payload.body.strip()
+
     if not body:
-        raise HTTPException(status_code=400, detail="Message cannot be empty.")
-    instagram = payload.instagram.strip().lstrip("@") if payload.instagram else None
+        raise HTTPException(
+            status_code=400,
+            detail="Message cannot be empty."
+        )
+
+    instagram = (
+        payload.instagram.strip().lstrip("@")
+        if payload.instagram else None
+    )
+
     if instagram == "":
         instagram = None
+
+    now = datetime.now(timezone.utc)
+    ip_hash = get_login_ip_hash(request)
+
+    rate_limit = get_message_rate_limit(db, ip_hash, now)
+
+    if now - rate_limit.window_started_at >= timedelta(minutes=15):
+        rate_limit.message_count = 0
+        rate_limit.window_started_at = now
+
+    if rate_limit.message_count >= 5:
+        db.commit()
+        raise HTTPException(
+            status_code=429,
+            detail="Message limit reached. Please try again after 15 minutes."
+        )
+
     token = secrets.token_urlsafe(32)
+
     message = Message(
         body=body,
         sender_instagram=instagram,
         receipt_hash=token_hash(token)
     )
+
+    rate_limit.message_count += 1
+
     db.add(message)
     db.commit()
+
     return {
         "ok": True,
         "receipt_url": f"/reply/{token}",
@@ -92,31 +205,112 @@ def create_message(payload: MessageIn, db: Session = Depends(get_db)):
 
 @app.get("/api/replies/{token}")
 def read_reply(token: str, db: Session = Depends(get_db)):
-    message = db.query(Message).filter(Message.receipt_hash == token_hash(token)).first()
+    message = db.query(Message).filter(
+        Message.receipt_hash == token_hash(token)
+    ).first()
+
     if not message:
-        raise HTTPException(status_code=404, detail="This private link is invalid.")
-    return {"reply": message.reply, "has_reply": bool(message.reply)}
+        raise HTTPException(
+            status_code=404,
+            detail="This private link is invalid."
+        )
+
+    return {
+        "reply": message.reply,
+        "has_reply": bool(message.reply)
+    }
+
 
 @app.post("/api/login")
-def login(payload: LoginIn, request: Request):
+def login(
+    payload: LoginIn,
+    request: Request,
+    db: Session = Depends(get_db)
+):
     expected_user = os.getenv("OWNER_USERNAME", "admin")
     expected_password = os.getenv("OWNER_PASSWORD", "")
+
     if not expected_password:
-        raise HTTPException(status_code=503, detail="Set OWNER_PASSWORD in your .env file.")
-    if not (secrets.compare_digest(payload.username, expected_user)
-            and secrets.compare_digest(payload.password, expected_password)):
-        raise HTTPException(status_code=401, detail="Incorrect username or password.")
+        raise HTTPException(
+            status_code=503,
+            detail="Owner password is not configured."
+        )
+
+    now = datetime.now(timezone.utc)
+    ip_hash = get_login_ip_hash(request)
+
+    attempt = get_login_attempt(db, ip_hash, now)
+
+    if attempt.blocked_until and attempt.blocked_until > now:
+        db.commit()
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed attempts. Try again after 15 minutes."
+        )
+
+    if now - attempt.window_started_at >= timedelta(minutes=15):
+        attempt.failed_attempts = 0
+        attempt.window_started_at = now
+        attempt.blocked_until = None
+
+    username_ok = secrets.compare_digest(
+        payload.username.encode("utf-8"),
+        expected_user.encode("utf-8")
+    )
+
+    password_ok = secrets.compare_digest(
+        payload.password.encode("utf-8"),
+        expected_password.encode("utf-8")
+    )
+
+    if not (username_ok and password_ok):
+        attempt.failed_attempts += 1
+
+        if attempt.failed_attempts >= 5:
+            attempt.blocked_until = now + timedelta(minutes=15)
+
+        db.commit()
+
+        if attempt.failed_attempts >= 5:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many failed attempts. Try again after 15 minutes."
+            )
+
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect username or password."
+        )
+
+    attempt.failed_attempts = 0
+    attempt.window_started_at = now
+    attempt.blocked_until = None
+    db.commit()
+
+    request.session.clear()
     request.session["owner"] = True
+
     return {"ok": True}
 
+
 @app.post("/api/logout")
-def logout(request: Request, _: bool = Depends(require_owner)):
+def logout(
+    request: Request,
+    _: bool = Depends(require_owner)
+):
     request.session.clear()
     return {"ok": True}
 
+
 @app.get("/api/inbox")
-def inbox(_: bool = Depends(require_owner), db: Session = Depends(get_db)):
-    rows = db.query(Message).order_by(Message.created_at.desc()).all()
+def inbox(
+    _: bool = Depends(require_owner),
+    db: Session = Depends(get_db)
+):
+    rows = db.query(Message).order_by(
+        Message.created_at.desc()
+    ).all()
+
     return [{
         "id": m.id,
         "body": m.body,
@@ -126,32 +320,66 @@ def inbox(_: bool = Depends(require_owner), db: Session = Depends(get_db)):
         "created_at": m.created_at.isoformat()
     } for m in rows]
 
+
 @app.post("/api/messages/{message_id}/reply")
-def send_reply(message_id: int, payload: ReplyIn,
-               _: bool = Depends(require_owner), db: Session = Depends(get_db)):
+def send_reply(
+    message_id: int,
+    payload: ReplyIn,
+    _: bool = Depends(require_owner),
+    db: Session = Depends(get_db)
+):
     message = db.get(Message, message_id)
+
     if not message:
-        raise HTTPException(status_code=404, detail="Message not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Message not found."
+        )
+
     message.reply = payload.reply.strip()
     db.commit()
-    return {"ok": True, "notice": "Reply saved. The sender can read it using their private receipt link."}
+
+    return {
+        "ok": True,
+        "notice": "Reply saved. The sender can read it using their private receipt link."
+    }
+
 
 @app.post("/api/messages/{message_id}/favorite")
-def toggle_favorite(message_id: int, _: bool = Depends(require_owner),
-                    db: Session = Depends(get_db)):
+def toggle_favorite(
+    message_id: int,
+    _: bool = Depends(require_owner),
+    db: Session = Depends(get_db)
+):
     message = db.get(Message, message_id)
+
     if not message:
-        raise HTTPException(status_code=404, detail="Message not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Message not found."
+        )
+
     message.is_favorite = not message.is_favorite
     db.commit()
+
     return {"favorite": message.is_favorite}
 
+
 @app.delete("/api/messages/{message_id}")
-def delete_message(message_id: int, _: bool = Depends(require_owner),
-                   db: Session = Depends(get_db)):
+def delete_message(
+    message_id: int,
+    _: bool = Depends(require_owner),
+    db: Session = Depends(get_db)
+):
     message = db.get(Message, message_id)
+
     if not message:
-        raise HTTPException(status_code=404, detail="Message not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Message not found."
+        )
+
     db.delete(message)
     db.commit()
+
     return {"ok": True}
