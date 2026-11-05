@@ -97,3 +97,10 @@ class Report(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="pending",
+        server_default="pending",
+    )

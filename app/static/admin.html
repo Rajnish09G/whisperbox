@@ -239,10 +239,15 @@ async function loadReports() {
 
             const meta = document.createElement('div');
             meta.className = 'small';
+
             const created = report.created_at
                 ? new Date(report.created_at).toLocaleString()
                 : 'Date unavailable';
+
             meta.textContent = `${report.reporter_type || 'Unknown'} · ${created}`;
+
+            const status = document.createElement('p');
+            status.textContent = 'Status: ' + (report.status || 'pending');
 
             const reason = document.createElement('p');
             reason.textContent = 'Reason: ' + (report.reason || 'Not specified');
@@ -251,7 +256,7 @@ async function loadReports() {
             message.textContent = 'Original message: ' +
                 (report.message_snapshot || '[Message unavailable]');
 
-            card.append(title, meta, reason, message);
+            card.append(title, meta, status, reason, message);
 
             if (report.reply_snapshot) {
                 const reply = document.createElement('p');
@@ -265,8 +270,54 @@ async function loadReports() {
                 card.append(details);
             }
 
+            const actions = document.createElement('div');
+            actions.style.display = 'flex';
+            actions.style.gap = '8px';
+            actions.style.flexWrap = 'wrap';
+            actions.style.marginTop = '12px';
+
+            ['pending', 'reviewed', 'resolved'].forEach(value => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = value.charAt(0).toUpperCase() + value.slice(1);
+                button.disabled = report.status === value;
+
+                button.addEventListener('click', async () => {
+                    button.disabled = true;
+
+                    try {
+                        const update = await fetch(
+                            `/api/reports/${report.id}/status`,
+                            {
+                                method: 'PATCH',
+                                headers: {
+                                    'Content-Type': 'application/json'
+                                },
+                                body: JSON.stringify({ status: value })
+                            }
+                        );
+
+                        if (!update.ok) {
+                            alert('Could not update report status.');
+                            button.disabled = false;
+                            return;
+                        }
+
+                        await loadReports();
+
+                    } catch {
+                        alert('Unable to connect while updating status.');
+                        button.disabled = false;
+                    }
+                });
+
+                actions.append(button);
+            });
+
+            card.append(actions);
             box.append(card);
         });
+
     } catch {
         box.textContent = 'Unable to connect while loading reports.';
     }

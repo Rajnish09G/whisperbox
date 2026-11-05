@@ -414,10 +414,47 @@ def get_reports(
             "details": report.details,
             "message_snapshot": report.message_snapshot,
             "reply_snapshot": report.reply_snapshot,
+            "status": report.status,
             "created_at": report.created_at.isoformat()
         }
         for report in reports
     ]
+
+class ReportStatusUpdate(BaseModel):
+    status: str
+
+
+@app.patch("/api/reports/{report_id}/status")
+def update_report_status(
+    report_id: int,
+    data: ReportStatusUpdate,
+    _: bool = Depends(require_owner),
+    db: Session = Depends(get_db)
+):
+    if data.status not in ["pending", "reviewed", "resolved"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid report status"
+        )
+
+    report = db.query(Report).filter(
+        Report.id == report_id
+    ).first()
+
+    if not report:
+        raise HTTPException(
+            status_code=404,
+            detail="Report not found"
+        )
+
+    report.status = data.status
+    db.commit()
+
+    return {
+        "success": True,
+        "id": report.id,
+        "status": report.status
+    }
 
 @app.post("/api/messages/{message_id}/reply")
 def send_reply(
