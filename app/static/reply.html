@@ -1,1 +1,375 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your WhisperBox reply</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="wrap"><header class="profile"><div class="avatar">✉</div><h1>Your private reply</h1><p class="muted">Only someone with this secret link can view this page.</p></header><section class="panel"><div id="status">Checking for a reply...</div><div id="reply" class="notice hidden"></div><p class="small">Save this link. You can revisit it later to check for a reply.</p><button class="secondary" onclick="location.reload()">Check again</button></section><div class="footer"><a href="/">Back to profile</a></div></main><script>const token=location.pathname.split('/').pop();async function check(){const r=await fetch('/api/replies/'+encodeURIComponent(token));const d=await r.json();if(!r.ok){document.getElementById('status').textContent='This private link is invalid or no longer available.';return;}if(d.has_reply){document.getElementById('status').textContent='You have a reply ✨';const el=document.getElementById('reply');el.textContent=d.reply;el.classList.remove('hidden');}else{document.getElementById('status').textContent='No reply yet. Check back later.';}}check();</script></body></html>
+
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#0B0813">
+
+    <title>Your WhisperBox Reply 💜</title>
+
+    <link rel="stylesheet" href="/static/style.css">
+
+    <style>
+        body {
+            background: #0B0813;
+        }
+
+        .reply-header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 35px;
+        }
+
+        .brand-icon {
+            width: 42px;
+            height: 42px;
+            display: grid;
+            place-items: center;
+            background: #281747;
+            border-radius: 13px;
+            color: #D8BFFF;
+            font-size: 23px;
+        }
+
+        .brand-name {
+            font-size: 21px;
+            font-weight: 750;
+            color: #E9DFFF;
+        }
+
+        .eyebrow {
+            font-size: 11px;
+            letter-spacing: 2px;
+            color: #A69AB8;
+            margin-top: 3px;
+        }
+
+        .reply-icon {
+            font-size: 48px;
+            margin-bottom: 12px;
+        }
+
+        .reply-header h1 {
+            color: #E9DFFF;
+            margin-bottom: 10px;
+        }
+
+        .reply-header p {
+            max-width: 340px;
+            margin: auto;
+        }
+
+        .reply-card {
+            background: #21162F;
+            border: 1px solid #8050B5;
+            border-radius: 18px;
+            padding: 22px;
+            margin: 22px 0;
+        }
+
+        .reply-card h2 {
+            color: #FFFFFF;
+            font-size: 20px;
+            margin: 12px 0;
+        }
+
+        .reply-message {
+            color: #E8DFF2;
+            line-height: 1.7;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            margin-top: 15px;
+        }
+
+        .reply-label {
+            color: #A69AB8;
+            font-size: 11px;
+            letter-spacing: 1.5px;
+            font-weight: 700;
+        }
+
+        .status-card {
+            background: #191323;
+            border: 1px solid #39294D;
+            border-radius: 18px;
+            padding: 25px 20px;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .status-icon {
+            font-size: 42px;
+            margin-bottom: 12px;
+        }
+
+        .status-card h2 {
+            color: #FFFFFF;
+            margin-bottom: 10px;
+        }
+
+        .status-card p {
+            color: #B8AFC5;
+            line-height: 1.6;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 7px 14px;
+            border-radius: 30px;
+            font-size: 12px;
+            margin-top: 12px;
+            background: #3B2B18;
+            color: #F5C77E;
+        }
+
+        .status-badge.replied {
+            background: #183B2B;
+            color: #8CE0AE;
+        }
+
+        .privacy-note {
+            text-align: center;
+            color: #A69AB8;
+            font-size: 12px;
+            line-height: 1.6;
+            margin: 22px 0;
+        }
+
+        .privacy-icon {
+            display: block;
+            font-size: 23px;
+            margin-bottom: 7px;
+        }
+
+        .check-button {
+            width: 100%;
+            margin-top: 8px;
+        }
+
+        .reply-footer {
+            text-align: center;
+            margin-top: 30px;
+            padding: 20px 0;
+            border-top: 1px solid #30243E;
+            color: #A78BFA;
+            font-size: 13px;
+        }
+
+        .reply-footer a {
+            color: #A78BFA;
+            text-decoration: none;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+
+<body>
+<main class="wrap">
+
+    <header class="reply-header">
+
+        <div class="brand">
+            <div class="brand-icon">✦</div>
+            <div>
+                <div class="brand-name">WhisperBox</div>
+                <div class="eyebrow">YOUR PRIVATE INBOX</div>
+            </div>
+        </div>
+
+        <div class="reply-icon">💌</div>
+
+        <h1>Your little corner</h1>
+
+        <p class="muted">
+            Your anonymous conversation, just between you
+            and the profile owner.
+        </p>
+
+    </header>
+
+    <section class="panel">
+
+        <div id="status" aria-live="polite">
+
+            <div class="status-card">
+                <div class="status-icon">⏳</div>
+                <h2>Checking your reply...</h2>
+                <p>Please wait a moment.</p>
+            </div>
+
+        </div>
+
+        <div id="replySection" class="hidden">
+
+            <div class="reply-card">
+
+                <div class="reply-label">PRIVATE REPLY</div>
+
+                <h2>A reply for you! 💜</h2>
+
+                <div id="reply" class="reply-message"></div>
+
+            </div>
+
+        </div>
+
+        <div class="privacy-note">
+            <span class="privacy-icon">🛡️</span>
+            Your private receipt link keeps this conversation
+            accessible only to someone who has it.
+        </div>
+
+        <button
+            class="secondary check-button"
+            id="checkButton"
+            type="button"
+        >
+            ↻ Check Again
+        </button>
+
+    </section>
+
+    <footer class="reply-footer">
+        <a href="/">← Back to profile</a>
+
+        <p>
+            Crafted with 💜 by <strong>daalchawal_41rupees</strong>
+            · WhisperBox
+        </p>
+    </footer>
+
+</main>
+
+<script>
+const token = location.pathname.split('/').pop();
+
+const statusEl = document.getElementById('status');
+const replySection = document.getElementById('replySection');
+const replyEl = document.getElementById('reply');
+const checkButton = document.getElementById('checkButton');
+
+async function check() {
+
+    checkButton.disabled = true;
+    checkButton.textContent = 'Checking...';
+
+    statusEl.replaceChildren();
+
+    const loading = document.createElement('div');
+    loading.className = 'status-card';
+
+    const icon = document.createElement('div');
+    icon.className = 'status-icon';
+    icon.textContent = '⏳';
+
+    const heading = document.createElement('h2');
+    heading.textContent = 'Checking your reply...';
+
+    const description = document.createElement('p');
+    description.textContent = 'Please wait a moment.';
+
+    loading.append(icon, heading, description);
+    statusEl.append(loading);
+
+    replySection.classList.add('hidden');
+
+    try {
+
+        const r = await fetch(
+            '/api/replies/' + encodeURIComponent(token)
+        );
+
+        const d = await r.json();
+
+        if (!r.ok) {
+            throw new Error(
+                r.status === 404
+                    ? 'This private link is invalid or no longer available.'
+                    : 'Unable to check your reply. Please try again.'
+            );
+        }
+
+        const card = document.createElement('div');
+        card.className = 'status-card';
+
+        const icon = document.createElement('div');
+        icon.className = 'status-icon';
+
+        const heading = document.createElement('h2');
+        const description = document.createElement('p');
+
+        const badge = document.createElement('span');
+        badge.className = 'status-badge';
+
+        if (d.has_reply) {
+
+            icon.textContent = '💜';
+            heading.textContent = 'Someone took the time to reply!';
+            description.textContent =
+                'Your private reply is waiting for you below.';
+
+            badge.textContent = '✓ Replied';
+            badge.classList.add('replied');
+
+            replyEl.textContent = d.reply;
+            replySection.classList.remove('hidden');
+
+        } else {
+
+            icon.textContent = '⏳';
+            heading.textContent = 'No reply just yet';
+            description.textContent =
+                'Your message has been delivered. Come back later to see if there is a reply waiting for you.';
+
+            badge.textContent = 'Waiting for a reply';
+
+        }
+
+        card.append(icon, heading, description, badge);
+
+        statusEl.replaceChildren(card);
+
+    } catch (err) {
+
+        const card = document.createElement('div');
+        card.className = 'status-card';
+
+        const icon = document.createElement('div');
+        icon.className = 'status-icon';
+        icon.textContent = '⚠️';
+
+        const heading = document.createElement('h2');
+        heading.textContent = 'Something went wrong';
+
+        const description = document.createElement('p');
+        description.textContent = err.message;
+
+        card.append(icon, heading, description);
+        statusEl.replaceChildren(card);
+
+    } finally {
+
+        checkButton.disabled = false;
+        checkButton.textContent = '↻ Check Again';
+
+    }
+}
+
+checkButton.addEventListener('click', check);
+
+check();
+</script>
+
+</body>
+</html>
