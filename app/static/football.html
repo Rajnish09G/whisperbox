@@ -1,0 +1,1028 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0B0813">
+    <title>Penalty Shootout | WhisperBox</title>
+    <link rel="stylesheet" href="/static/style.css">
+
+    <style>
+        body {
+            background: #0B0813;
+            color: #fff;
+        }
+
+        .game {
+            width: min(100% - 24px, 600px);
+            margin: 25px auto;
+            text-align: center;
+        }
+
+        .game h1 {
+            font-size: 30px;
+            margin-bottom: 8px;
+        }
+
+        .muted { color: #aaa; }
+
+        .scoreboard {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin: 22px 0;
+        }
+
+        .score-card {
+            background: #191326;
+            border: 1px solid #39294d;
+            border-radius: 14px;
+            padding: 12px 5px;
+            font-size: 14px;
+        }
+
+        .score-card strong {
+            display: block;
+            color: #d9a7ff;
+            font-size: 25px;
+            margin-top: 5px;
+        }
+
+        /* Full pitch scene */
+        .scene {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1000 / 680;
+            overflow: hidden;
+            border: 2px solid #ddd;
+            border-radius: 15px;
+            background: #14532d;
+            touch-action: manipulation;
+        }
+
+        .goalpost-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Goalkeeper */
+        .keeper {
+            position: absolute;
+            z-index: 4;
+            left: 50%;
+            top: 37%;
+            width: 110px;
+            height: 115px;
+            transform: translate(-50%, -50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: left .38s ease, top .38s ease;
+            pointer-events: none;
+            filter: drop-shadow(0 3px 3px #0008);
+        }
+
+        .keeper .goalkeeper-svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            overflow: visible;
+        }
+
+        .keeper .glove { font-size: 1.05em; }
+        .keeper .player { font-size: 1.5em; }
+
+        .keeper.dive-left {
+            transform: translate(-50%, -50%) rotate(-35deg);
+        }
+
+        .keeper.dive-right {
+            transform: translate(-50%, -50%) rotate(35deg);
+        }
+
+        .keeper.dive-high {
+            transform: translate(-50%, -50%) rotate(-8deg);
+        }
+
+        /* Tap anywhere inside the goal to choose an aim */
+        .aim-area {
+            position: absolute;
+            z-index: 5;
+            left: 24.2%;
+            top: 14.7%;
+            width: 51.6%;
+            height: 25.5%;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+        }
+
+        .aim-cell {
+            border: 1px solid #ffffff18;
+            background: #ffffff05;
+            cursor: crosshair;
+            min-width: 0;
+            padding: 0;
+        }
+
+        .aim-cell:active,
+        .aim-cell.selected {
+            background: transparent;
+            outline: none;
+        }
+
+        .aim-marker {
+            position: absolute;
+            z-index: 6;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 12px #d9a7ff;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            display: none;
+        }
+
+        /* Ball starts at the penalty spot */
+        .ball {
+            position: absolute;
+            z-index: 7;
+            left: 50%;
+            top: 74.7%;
+            transform: translate(-50%, -50%);
+            font-size: clamp(23px, 6vw, 35px);
+            pointer-events: none;
+            filter: drop-shadow(0 3px 3px #0008);
+        }
+        .ball-shadow {
+            position: absolute;
+            width: 24px;
+            height: 10px;
+            left: 50%;
+            top: 75%;
+            background: rgba(0, 0, 0, 0.45);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            filter: blur(3px);
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .ball.shooting {
+            transform: translate(-50%, -50%) scale(.55) rotate(360deg);
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 9px;
+            margin: 15px 0;
+        }
+
+        .controls button,
+        .shoot-btn,
+        .play-again {
+            border: none;
+            border-radius: 12px;
+            padding: 13px 5px;
+            background: #8b45c7;
+            color: white;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .shoot-btn {
+            width: 100%;
+            background: #a34ce0;
+            font-size: 17px;
+            padding: 15px;
+        }
+
+        .controls button.selected {
+            background: #542a79;
+            outline: 2px solid #d9a7ff;
+        }
+
+        button:disabled {
+            opacity: .4;
+            cursor: not-allowed;
+        }
+
+        .play-again {
+            padding: 13px 25px;
+            margin-top: 12px;
+            background: #542a79;
+        }
+
+        #message {
+            min-height: 28px;
+            font-weight: bold;
+            margin: 15px 0;
+        }
+
+        .hint {
+            color: #bca9ca;
+            font-size: 13px;
+            margin: 9px 0;
+        }
+
+        .back {
+            display: inline-block;
+            margin-top: 25px;
+            color: #d9a7ff;
+            text-decoration: none;
+        }
+
+        .scene.net-shake svg {
+            animation: netShake .35s ease;
+        }
+
+        @keyframes netShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-3px); }
+            50% { transform: translateX(3px); }
+            75% { transform: translateX(-2px); }
+        }
+
+        @media (max-width: 420px) {
+            .game { margin-top: 18px; }
+            .game h1 { font-size: 25px; }
+            .score-card { font-size: 12px; padding: 10px 3px; }
+            .score-card strong { font-size: 22px; }
+            .controls button { font-size: 13px; }
+        }
+    </style>
+</head>
+
+<body>
+<main class="game">
+
+    <h1>⚽ Penalty Shootout</h1>
+    <p class="muted">Pick your target. Beat the goalkeeper!</p>
+
+    <section class="scoreboard">
+        <div class="score-card">
+            Score
+            <strong id="score">0</strong>
+        </div>
+        <div class="score-card">
+            Shots Left
+            <strong id="shots">5</strong>
+        </div>
+        <div class="score-card">
+            Best Score
+            <strong id="highscore">0</strong>
+        </div>
+    </section>
+
+    <div class="scene" id="scene">
+
+        <!-- YOUR ORIGINAL SVG PITCH AND GOAL -->
+        <svg xmlns="http://www.w3.org/2000/svg"
+             viewBox="0 0 1000 680"
+             width="100%" height="100%"
+             class="goalpost-svg"
+             id="goalpostSvg">
+
+            <defs>
+                <linearGradient id="grassLight" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#1e7e34"/>
+                    <stop offset="100%" stop-color="#28a745"/>
+                </linearGradient>
+
+                <linearGradient id="grassDark" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#155724"/>
+                    <stop offset="100%" stop-color="#1e7e34"/>
+                </linearGradient>
+
+                <linearGradient id="postCylinderH" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#94a3b8"/>
+                    <stop offset="25%" stop-color="#f8fafc"/>
+                    <stop offset="60%" stop-color="#ffffff"/>
+                    <stop offset="90%" stop-color="#cbd5e1"/>
+                    <stop offset="100%" stop-color="#64748b"/>
+                </linearGradient>
+
+                <linearGradient id="postCylinderV" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#94a3b8"/>
+                    <stop offset="35%" stop-color="#f8fafc"/>
+                    <stop offset="70%" stop-color="#ffffff"/>
+                    <stop offset="100%" stop-color="#64748b"/>
+                </linearGradient>
+
+                <linearGradient id="backStanchionGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#475569"/>
+                    <stop offset="100%" stop-color="#1e293b"/>
+                </linearGradient>
+
+                <pattern id="netMeshBack" width="14" height="14" patternUnits="userSpaceOnUse">
+                    <path d="M 0 0 L 14 14 M 14 0 L 0 14"
+                          fill="none" stroke="#f8fafc"
+                          stroke-width="1.1" stroke-opacity="0.6"/>
+                </pattern>
+
+                <pattern id="netMeshSideLeft" width="12" height="16"
+                         patternUnits="userSpaceOnUse"
+                         patternTransform="rotate(20)">
+                    <path d="M 0 0 L 12 16 M 12 0 L 0 16"
+                          fill="none" stroke="#f1f5f9"
+                          stroke-width="1" stroke-opacity="0.55"/>
+                </pattern>
+
+                <pattern id="netMeshSideRight" width="12" height="16"
+                         patternUnits="userSpaceOnUse"
+                         patternTransform="rotate(-20)">
+                    <path d="M 0 0 L 12 16 M 12 0 L 0 16"
+                          fill="none" stroke="#f1f5f9"
+                          stroke-width="1" stroke-opacity="0.55"/>
+                </pattern>
+
+                <pattern id="netMeshRoof" width="16" height="10"
+                         patternUnits="userSpaceOnUse">
+                    <path d="M 0 0 L 16 10 M 16 0 L 0 10"
+                          fill="none" stroke="#ffffff"
+                          stroke-width="1.2" stroke-opacity="0.65"/>
+                </pattern>
+
+                <filter id="chalkShadow" x="-10%" y="-10%" width="120%" height="120%">
+                    <feDropShadow dx="0" dy="1.5" stdDeviation="1"
+                                  flood-color="#000000" flood-opacity="0.2"/>
+                </filter>
+
+                <filter id="spotGlow" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow dx="0" dy="3" stdDeviation="4"
+                                  flood-color="#ffffff" flood-opacity="0.6"/>
+                </filter>
+            </defs>
+
+            <!-- Pitch and grass stripes -->
+            <g id="pitchField">
+                <rect x="0" y="0" width="1000" height="260" fill="#14532d"/>
+                <polygon points="0,260 1000,260 1000,310 0,310" fill="url(#grassDark)"/>
+                <polygon points="0,310 1000,310 1000,370 0,370" fill="url(#grassLight)"/>
+                <polygon points="0,370 1000,370 1000,440 0,440" fill="url(#grassDark)"/>
+                <polygon points="0,440 1000,440 1000,520 0,520" fill="url(#grassLight)"/>
+                <polygon points="0,520 1000,520 1000,605 0,605" fill="url(#grassDark)"/>
+                <polygon points="0,605 1000,605 1000,680 0,680" fill="url(#grassLight)"/>
+
+                <defs>
+                    <radialGradient id="turfVignette" cx="50%" cy="80%" r="70%">
+                        <stop offset="40%" stop-color="#000000" stop-opacity="0"/>
+                        <stop offset="100%" stop-color="#000000" stop-opacity="0.4"/>
+                    </radialGradient>
+                </defs>
+                <rect x="0" y="260" width="1000" height="420"
+                      fill="url(#turfVignette)"/>
+            </g>
+
+            <!-- Field markings -->
+            <g id="pitchMarkings" stroke="#ffffff"
+               stroke-opacity="0.9" filter="url(#chalkShadow)">
+                <line x1="50" y1="280" x2="950" y2="280" stroke-width="6"/>
+                <polygon points="340,280 660,280 690,345 310,345"
+                         fill="none" stroke-width="4.5"/>
+                <polygon points="200,280 800,280 870,490 130,490"
+                         fill="none" stroke-width="5"/>
+                <path d="M 405,490 C 430,535 570,535 595,490"
+                      fill="none" stroke-width="4.5"/>
+            </g>
+
+            <!-- Penalty spot -->
+            <g id="penaltySpotGroup">
+                <ellipse cx="500" cy="512" rx="14" ry="7"
+                         fill="#0b3816" opacity="0.6"/>
+                <ellipse cx="500" cy="510" rx="12" ry="6"
+                         fill="#ffffff" filter="url(#spotGlow)"/>
+                <ellipse cx="500" cy="509" rx="10" ry="5" fill="#f8fafc"/>
+                <ellipse cx="500" cy="508" rx="8" ry="3.5" fill="#ffffff"/>
+
+                <g id="spotMarkerBadge" opacity="0.95">
+                    <line x1="500" y1="508" x2="500" y2="475"
+                          stroke="#ffffff" stroke-width="2"
+                          stroke-dasharray="3,2"/>
+                    <circle cx="500" cy="470" r="5"
+                            fill="#ff4d00" stroke="#ffffff" stroke-width="1.5"/>
+                    <text x="500" y="456"
+                          font-family="Inter, sans-serif"
+                          font-weight="700" font-size="12"
+                          fill="#ffffff" text-anchor="middle"
+                          filter="url(#chalkShadow)">
+                        PENALTY SPOT (11m / 12yd)
+                    </text>
+                </g>
+            </g>
+
+            <!-- Goal frame depth -->
+            <polygon points="250,280 750,280 720,245 280,245"
+                     fill="#000000" opacity="0.32"/>
+            <path d="M 280,245 L 720,245"
+                  stroke="url(#backStanchionGrad)"
+                  stroke-width="7" stroke-linecap="round"/>
+            <path d="M 248,280 L 280,245"
+                  stroke="url(#backStanchionGrad)"
+                  stroke-width="8" stroke-linecap="round"/>
+            <path d="M 752,280 L 720,245"
+                  stroke="url(#backStanchionGrad)"
+                  stroke-width="8" stroke-linecap="round"/>
+            <path d="M 250,110 L 290,85 L 290,245"
+                  stroke="url(#backStanchionGrad)"
+                  stroke-width="6" fill="none" stroke-linejoin="round"/>
+            <path d="M 750,110 L 710,85 L 710,245"
+                  stroke="url(#backStanchionGrad)"
+                  stroke-width="6" fill="none" stroke-linejoin="round"/>
+            <path d="M 290,85 L 710,85"
+                  stroke="url(#backStanchionGrad)" stroke-width="5"/>
+
+            <!-- Back, roof and side nets -->
+            <g id="goalNetsGroup">
+                <polygon points="290,85 710,85 720,245 280,245"
+                         fill="url(#netMeshBack)"/>
+                <polygon points="290,85 710,85 720,245 280,245"
+                         fill="#f8fafc" opacity="0.12"/>
+                <polygon points="250,110 750,110 710,85 290,85"
+                         fill="url(#netMeshRoof)"/>
+                <polygon points="250,110 750,110 710,85 290,85"
+                         fill="#ffffff" opacity="0.18"/>
+                <polygon points="250,110 290,85 280,245 248,280"
+                         fill="url(#netMeshSideLeft)"/>
+                <polygon points="250,110 290,85 280,245 248,280"
+                         fill="#f8fafc" opacity="0.15"/>
+                <polygon points="750,110 710,85 720,245 752,280"
+                         fill="url(#netMeshSideRight)"/>
+                <polygon points="750,110 710,85 720,245 752,280"
+                         fill="#f8fafc" opacity="0.15"/>
+                <line x1="250" y1="110" x2="290" y2="85"
+                      stroke="#ffffff" stroke-width="2.5" opacity="0.9"/>
+                <line x1="750" y1="110" x2="710" y2="85"
+                      stroke="#ffffff" stroke-width="2.5" opacity="0.9"/>
+                <line x1="290" y1="85" x2="280" y2="245"
+                      stroke="#e2e8f0" stroke-width="2" opacity="0.7"/>
+                <line x1="710" y1="85" x2="720" y2="245"
+                      stroke="#e2e8f0" stroke-width="2" opacity="0.7"/>
+            </g>
+
+            <!-- Front goalposts and crossbar -->
+            <g id="frontGoalFrame">
+                <ellipse cx="250" cy="281" rx="11" ry="5" fill="#475569"/>
+                <ellipse cx="750" cy="281" rx="11" ry="5" fill="#475569"/>
+
+                <rect x="242" y="110" width="16" height="171" rx="2"
+                      fill="url(#postCylinderH)" filter="url(#chalkShadow)"/>
+                <rect x="742" y="110" width="16" height="171" rx="2"
+                      fill="url(#postCylinderH)" filter="url(#chalkShadow)"/>
+                <rect x="242" y="102" width="516" height="16" rx="2"
+                      fill="url(#postCylinderV)" filter="url(#chalkShadow)"/>
+
+                <path d="M 242,118 L 242,106 C 242,102 246,98 250,98
+                         L 260,98 L 260,118 Z" fill="#ffffff"/>
+                <circle cx="250" cy="110" r="8" fill="#f8fafc" opacity="0.8"/>
+                <path d="M 758,118 L 758,106 C 758,102 754,98 750,98
+                         L 740,98 L 740,118 Z" fill="#ffffff"/>
+                <circle cx="750" cy="110" r="8" fill="#f8fafc" opacity="0.8"/>
+
+                <line x1="250" y1="106" x2="750" y2="106"
+                      stroke="#ffffff" stroke-width="2.5" opacity="0.9"/>
+                <line x1="247" y1="110" x2="247" y2="280"
+                      stroke="#ffffff" stroke-width="2" opacity="0.9"/>
+                <line x1="747" y1="110" x2="747" y2="280"
+                      stroke="#ffffff" stroke-width="2" opacity="0.9"/>
+            </g>
+        </svg>
+
+        <!-- Goalkeeper -->
+        <div class="keeper" id="keeper">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 360" width="100%" height="100%" class="goalkeeper-svg" id="goalkeeperSvg">
+            <defs>
+                <!-- Soft pitch contact shadow -->
+                <filter id="pitchShadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="3"/>
+                </filter>
+            </defs>
+
+            <!-- Ground Pitch Shadows under feet -->
+            <ellipse cx="200" cy="341.1000061035156" rx="96" ry="11" fill="#000000" opacity="0.16" filter="url(#pitchShadow)"/>
+            <ellipse cx="134.8000030517578" cy="338.20001220703125" rx="28" ry="6" fill="#000000" opacity="0.25"/>
+            <ellipse cx="265.20001220703125" cy="338.20001220703125" rx="28" ry="6" fill="#000000" opacity="0.25"/>
+
+            <!-- Goalkeeper Character -->
+            <g id="goalkeeper">
+
+                <!-- 1. White Tall Socks -->
+                <path id="leftSock" d="M 134.8000030517578 248.3000030517578 L 150.6999969482422 248.3000030517578 L 152.1999969482422 326.6000061035156 L 134.8000030517578 326.6000061035156 Z" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+                <path id="rightSock" d="M 247.8000030517578 248.3000030517578 L 263.79998779296875 248.3000030517578 L 265.20001220703125 326.6000061035156 L 247.8000030517578 326.6000061035156 Z" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+
+                <!-- 2. Thigh & Knee Skin -->
+                <path id="leftThigh" d="M 152.1999969482422 210.60000610351562 L 150.6999969482422 210.60000610351562 L 150.6999969482422 212.0 L 147.8000030517578 215.0 L 140.60000610351562 229.39999389648438 L 140.60000610351562 233.8000030517578 L 139.10000610351562 235.1999969482422 L 139.10000610351562 238.1999969482422 L 136.1999969482422 244.0 L 136.1999969482422 251.1999969482422 L 140.60000610351562 251.1999969482422 L 142.0 252.60000610351562 L 149.1999969482422 252.60000610351562 L 150.6999969482422 254.10000610351562 L 153.60000610351562 248.3000030517578 L 153.60000610351562 245.39999389648438 L 159.39999389648438 233.8000030517578 L 168.10000610351562 223.60000610351562 Z" fill="#f6b480"/>
+                <path id="rightThigh" d="M 247.8000030517578 210.60000610351562 L 234.8000030517578 222.1999969482422 L 233.39999389648438 222.1999969482422 L 233.39999389648438 225.10000610351562 L 242.0 235.1999969482422 L 242.0 238.1999969482422 L 245.0 241.0 L 247.8000030517578 246.8000030517578 L 247.8000030517578 252.60000610351562 L 256.6000061035156 252.60000610351562 L 258.0 251.1999969482422 L 263.79998779296875 251.1999969482422 L 263.79998779296875 244.0 L 260.8999938964844 238.1999969482422 L 259.3999938964844 229.39999389648438 L 252.1999969482422 215.0 L 249.3000030517578 212.0 L 249.3000030517578 210.60000610351562 Z" fill="#f6b480"/>
+
+                <!-- 3. Cleats / Boots -->
+                <path id="leftShoe" d="M 153.60000610351562 325.20001220703125 L 152.1999969482422 326.6000061035156 L 136.1999969482422 325.20001220703125 L 134.8000030517578 326.6000061035156 L 131.8000030517578 326.6000061035156 L 126.0 329.5 L 123.19999694824219 328.1000061035156 L 118.80000305175781 328.1000061035156 L 117.4000015258789 329.5 L 114.4000015258789 329.5 L 114.4000015258789 332.3999938964844 L 115.9000015258789 333.79998779296875 L 123.19999694824219 333.79998779296875 L 124.5999984741211 335.29998779296875 L 127.5 333.79998779296875 L 130.39999389648438 336.79998779296875 L 131.8000030517578 333.79998779296875 L 143.39999389648438 333.79998779296875 L 144.89999389648438 335.29998779296875 L 147.8000030517578 333.79998779296875 L 149.1999969482422 335.29998779296875 L 152.1999969482422 332.3999938964844 L 153.60000610351562 332.3999938964844 Z" fill="#1f1f21"/>
+                <path id="rightShoe" d="M 246.39999389648438 325.20001220703125 L 246.39999389648438 332.3999938964844 L 247.8000030517578 332.3999938964844 L 250.8000030517578 335.29998779296875 L 252.1999969482422 333.79998779296875 L 255.10000610351562 335.29998779296875 L 258.0 333.79998779296875 L 269.6000061035156 333.79998779296875 L 271.1000061035156 335.29998779296875 L 269.6000061035156 336.79998779296875 L 271.1000061035156 335.29998779296875 L 275.3999938964844 335.29998779296875 L 276.79998779296875 333.79998779296875 L 284.1000061035156 333.79998779296875 L 285.6000061035156 332.3999938964844 L 285.6000061035156 329.5 L 282.6000061035156 329.5 L 281.20001220703125 328.1000061035156 L 276.79998779296875 328.1000061035156 L 274.0 329.5 L 272.5 328.1000061035156 L 269.6000061035156 328.1000061035156 L 263.79998779296875 325.20001220703125 L 256.6000061035156 325.20001220703125 L 250.8000030517578 328.1000061035156 Z" fill="#1f1f21"/>
+                <!-- Boot Accents -->
+                <path d="M 121.69999694824219 329.5 Q 134.8000030517578 326.6000061035156 147.8000030517578 331.0" stroke="#ffffff" stroke-width="1.6" fill="none" opacity="0.85"/>
+                <path d="M 252.1999969482422 331.0 Q 265.20001220703125 326.6000061035156 278.29998779296875 329.5" stroke="#ffffff" stroke-width="1.6" fill="none" opacity="0.85"/>
+
+                <!-- 4. Shorts -->
+                <path id="shorts" d="M 152.1999969482422 207.6999969482422 L 168.10000610351562 222.1999969482422 L 171.0 222.1999969482422 L 185.5 207.6999969482422 L 214.5 207.6999969482422 L 229.0 222.1999969482422 L 231.89999389648438 222.1999969482422 L 247.8000030517578 207.6999969482422 L 243.5 201.89999389648438 L 224.60000610351562 184.5 L 224.60000610351562 183.0 L 221.8000030517578 183.0 L 220.3000030517578 184.5 L 179.6999969482422 184.5 L 178.1999969482422 183.0 L 175.39999389648438 183.0 L 173.89999389648438 186.0 L 169.60000610351562 188.8000030517578 Z" fill="#1f1f21"/>
+
+                <!-- 5. Underarm Accent Panels -->
+                <path id="leftArmpit" d="M 144.89999389648438 145.39999389648438 L 142.0 145.39999389648438 L 140.60000610351562 143.89999389648438 L 133.3000030517578 143.89999389648438 L 131.8000030517578 145.39999389648438 L 127.5 145.39999389648438 L 126.0 146.8000030517578 L 121.69999694824219 148.1999969482422 L 117.4000015258789 152.60000610351562 L 123.19999694824219 152.60000610351562 L 124.5999984741211 154.0 L 131.8000030517578 154.0 L 133.3000030517578 152.60000610351562 L 136.1999969482422 152.60000610351562 L 137.60000610351562 151.1999969482422 L 142.0 149.6999969482422 L 144.89999389648438 146.8000030517578 Z" fill="#1f1f21"/>
+                <path id="rightArmpit" d="M 253.60000610351562 146.8000030517578 L 255.10000610351562 146.8000030517578 L 259.3999938964844 151.1999969482422 L 262.3999938964844 151.1999969482422 L 263.79998779296875 152.60000610351562 L 266.70001220703125 152.60000610351562 L 268.20001220703125 154.0 L 275.3999938964844 154.0 L 276.79998779296875 152.60000610351562 L 282.6000061035156 152.60000610351562 L 278.29998779296875 148.1999969482422 L 276.79998779296875 148.1999969482422 L 272.5 145.39999389648438 L 268.20001220703125 145.39999389648438 L 266.70001220703125 143.89999389648438 L 259.3999938964844 143.89999389648438 L 258.0 145.39999389648438 L 255.10000610351562 145.39999389648438 Z" fill="#1f1f21"/>
+
+                <!-- 6. Orange Goalkeeper Jersey & Sleeves -->
+                <path id="jersey" d="M 82.5999984741211 139.60000610351562 L 82.5999984741211 145.39999389648438 L 84.0 146.8000030517578 L 89.80000305175781 146.8000030517578 L 91.30000305175781 148.1999969482422 L 105.80000305175781 149.6999969482422 L 107.19999694824219 151.1999969482422 L 113.0 151.1999969482422 L 115.9000015258789 152.60000610351562 L 123.19999694824219 145.39999389648438 L 130.39999389648438 143.89999389648438 L 131.8000030517578 142.5 L 142.0 142.5 L 147.8000030517578 145.39999389648438 L 165.1999969482422 132.3000030517578 L 168.10000610351562 132.3000030517578 L 169.60000610351562 133.8000030517578 L 169.60000610351562 139.60000610351562 L 171.0 141.0 L 172.39999389648438 186.0 L 189.8000030517578 186.0 L 191.3000030517578 186.0 L 227.60000610351562 186.0 L 229.0 141.0 L 230.39999389648438 139.60000610351562 L 230.39999389648438 132.3000030517578 L 231.89999389648438 130.8000030517578 L 245.0 139.60000610351562 L 250.8000030517578 145.39999389648438 L 258.0 142.5 L 269.6000061035156 142.5 L 276.79998779296875 145.39999389648438 L 284.1000061035156 152.60000610351562 L 285.6000061035156 151.1999969482422 L 292.79998779296875 151.1999969482422 L 294.20001220703125 149.6999969482422 L 300.1000061035156 149.6999969482422 L 301.5 148.1999969482422 L 307.29998779296875 148.1999969482422 L 308.79998779296875 146.8000030517578 L 318.8999938964844 145.39999389648438 L 316.0 138.10000610351562 L 316.0 132.3000030517578 L 314.6000061035156 133.8000030517578 L 305.79998779296875 133.8000030517578 L 304.3999938964844 135.1999969482422 L 287.0 136.60000610351562 L 285.6000061035156 138.10000610351562 L 272.5 138.10000610351562 L 271.1000061035156 139.60000610351562 L 260.8999938964844 132.3000030517578 L 249.3000030517578 120.69999694824219 L 249.3000030517578 119.19999694824219 L 234.8000030517578 106.19999694824219 L 227.60000610351562 103.30000305175781 L 221.8000030517578 103.30000305175781 L 220.3000030517578 101.9000015258789 L 213.0 101.9000015258789 L 213.0 103.30000305175781 L 204.39999389648438 110.5999984741211 L 195.60000610351562 110.5999984741211 L 194.1999969482422 109.0999984741211 L 191.3000030517578 109.0999984741211 L 187.0 104.80000305175781 L 187.0 101.9000015258789 L 179.6999969482422 101.9000015258789 L 178.1999969482422 103.30000305175781 L 168.10000610351562 104.80000305175781 L 159.39999389648438 110.5999984741211 L 150.6999969482422 119.19999694824219 L 150.6999969482422 120.69999694824219 L 131.8000030517578 138.10000610351562 L 115.9000015258789 138.10000610351562 L 114.4000015258789 136.60000610351562 L 105.80000305175781 136.60000610351562 L 104.30000305175781 135.1999969482422 L 95.5999984741211 135.1999969482422 L 94.19999694824219 133.8000030517578 L 84.0 133.8000030517578 L 84.0 138.10000610351562 Z" fill="#f08302"/>
+
+                <!-- 7. Goalkeeper Match Gloves (Worn on hands, 5 spread fingers) -->
+                <!-- Left Glove -->
+                <g id="gloveLeft">
+                <path d="M 52.099998474121094 130.8000030517578 L 53.599998474121094 132.3000030517578 L 59.400001525878906 132.3000030517578 L 62.20000076293945 135.1999969482422 L 60.79999923706055 136.60000610351562 L 53.599998474121094 136.60000610351562 L 53.599998474121094 138.10000610351562 L 62.20000076293945 138.10000610351562 L 63.70000076293945 139.60000610351562 L 63.70000076293945 141.0 L 62.20000076293945 142.5 L 55.0 142.5 L 55.0 143.89999389648438 L 60.79999923706055 143.89999389648438 L 62.20000076293945 142.5 L 75.30000305175781 142.5 L 76.80000305175781 143.89999389648438 L 81.0999984741211 143.89999389648438 L 81.0999984741211 135.1999969482422 L 82.5999984741211 133.8000030517578 L 76.80000305175781 133.8000030517578 L 68.0 122.19999694824219 L 66.5999984741211 122.19999694824219 L 66.5999984741211 125.0 L 68.0 126.5 L 68.0 128.0 L 66.5999984741211 129.39999389648438 L 56.5 125.0 L 56.5 126.5 L 60.79999923706055 128.0 L 63.70000076293945 130.8000030517578 L 62.20000076293945 132.3000030517578 L 59.400001525878906 132.3000030517578 L 57.900001525878906 130.8000030517578 Z" fill="#1f1f21" stroke="#111827" stroke-width="0.8" stroke-linejoin="round"/>
+                <path d="M 73.80000305175781 132.3000030517578 Q 66.5999984741211 136.60000610351562 71.0 141.0" stroke="#374151" stroke-width="1.4" fill="none"/>
+                </g>
+
+                <!-- Right Glove -->
+                <g id="gloveRight">
+                <path d="M 317.3999938964844 133.8000030517578 L 318.8999938964844 135.1999969482422 L 318.8999938964844 142.5 L 320.3999938964844 143.89999389648438 L 323.20001220703125 143.89999389648438 L 324.70001220703125 142.5 L 337.79998779296875 142.5 L 339.20001220703125 143.89999389648438 L 345.0 143.89999389648438 L 345.0 142.5 L 337.79998779296875 142.5 L 336.29998779296875 141.0 L 336.29998779296875 139.60000610351562 L 337.79998779296875 138.10000610351562 L 346.3999938964844 138.10000610351562 L 347.8999938964844 136.60000610351562 L 339.20001220703125 136.60000610351562 L 337.79998779296875 135.1999969482422 L 340.6000061035156 132.3000030517578 L 345.0 132.3000030517578 L 346.3999938964844 130.8000030517578 L 347.8999938964844 130.8000030517578 L 342.1000061035156 130.8000030517578 L 340.6000061035156 132.3000030517578 L 337.79998779296875 132.3000030517578 L 336.29998779296875 130.8000030517578 L 339.20001220703125 128.0 L 343.6000061035156 126.5 L 343.6000061035156 125.0 L 333.3999938964844 129.39999389648438 L 332.0 128.0 L 332.0 126.5 L 333.3999938964844 125.0 L 333.3999938964844 122.19999694824219 L 332.0 122.19999694824219 L 330.5 123.5999984741211 L 330.5 125.0 L 324.70001220703125 130.8000030517578 L 324.70001220703125 132.3000030517578 L 323.20001220703125 133.8000030517578 Z" fill="#1f1f21" stroke="#111827" stroke-width="0.8" stroke-linejoin="round"/>
+                <path d="M 326.20001220703125 132.3000030517578 Q 333.3999938964844 136.60000610351562 329.1000061035156 141.0" stroke="#374151" stroke-width="1.4" fill="none"/>
+                </g>
+
+                <!-- 8. Neck & Collar -->
+                <path id="neck" d="M 195.60000610351562 97.5 L 205.8000030517578 97.5 L 207.1999969482422 112.0 L 194.1999969482422 112.0 Z" fill="#f6b480"/>
+                <path id="collar" d="M 191.3000030517578 106.19999694824219 L 210.1999969482422 106.19999694824219 L 213.0 112.0 L 188.39999389648438 112.0 Z" fill="#1f1f21"/>
+
+                <!-- 9. Head & Facial Features -->
+                <ellipse cx="187.0" cy="78.5999984741211" rx="5.075" ry="7.975" fill="#f6b480"/>
+                <ellipse cx="214.5" cy="78.5999984741211" rx="5.075" ry="7.975" fill="#f6b480"/>
+                <path id="face" d="M 192.8000030517578 56.900001525878906 L 208.6999969482422 56.900001525878906 L 213.0 65.5999984741211 L 213.0 80.0999984741211 L 210.1999969482422 94.5999984741211 L 205.8000030517578 100.4000015258789 L 201.39999389648438 101.9000015258789 L 195.60000610351562 100.4000015258789 L 191.3000030517578 94.5999984741211 L 188.39999389648438 80.0999984741211 L 188.39999389648438 65.5999984741211 Z" fill="#f6b480"/>
+                <path id="hair" d="M 188.39999389648438 65.5999984741211 L 187.0 56.900001525878906 L 191.3000030517578 48.20000076293945 L 197.10000610351562 43.79999923706055 L 204.39999389648438 43.79999923706055 L 210.1999969482422 48.20000076293945 L 214.5 56.900001525878906 L 213.0 65.5999984741211 L 208.6999969482422 58.400001525878906 L 201.39999389648438 55.400001525878906 L 192.8000030517578 58.400001525878906 Z" fill="#4a3728"/>
+
+                <!-- Eyebrows -->
+                <path d="M 192.8000030517578 68.5 L 198.60000610351562 67.0" stroke="#3d2b1f" stroke-width="2.61" stroke-linecap="round"/>
+                <path d="M 208.6999969482422 68.5 L 202.89999389648438 67.0" stroke="#3d2b1f" stroke-width="2.61" stroke-linecap="round"/>
+
+                <!-- Eyes (Whites + Pupils) -->
+                <ellipse cx="194.89999389648438" cy="74.30000305175781" rx="3.19" ry="2.32" fill="#ffffff"/>
+                <ellipse cx="206.5" cy="74.30000305175781" rx="3.19" ry="2.32" fill="#ffffff"/>
+                <circle cx="194.89999389648438" cy="74.30000305175781" r="1.595" fill="#1f1f21"/>
+                <circle cx="206.5" cy="74.30000305175781" r="1.595" fill="#1f1f21"/>
+
+                <!-- Nose -->
+                <path d="M 200.6999969482422 72.9000015258789 L 199.3000030517578 80.0999984741211 L 202.89999389648438 80.0999984741211" stroke="#e09a67" stroke-width="1.74" fill="none" stroke-linecap="round"/>
+
+                <!-- Smile with White Teeth -->
+                <path d="M 195.60000610351562 87.4000015258789 Q 200.6999969482422 93.19999694824219 205.8000030517578 87.4000015258789 Z" fill="#1f1f21"/>
+                <path d="M 196.8000030517578 87.4000015258789 Q 200.6999969482422 90.19999694824219 204.60000610351562 87.4000015258789" stroke="#ffffff" stroke-width="2.03" fill="none"/>
+
+            </g>
+            </svg>
+        </div>
+
+        <!-- Tap a section of the goal to aim -->
+        <div class="aim-area" id="aimArea">
+            <button class="aim-cell" data-x="12" data-y="12" aria-label="Aim top left"></button>
+            <button class="aim-cell" data-x="50" data-y="12" aria-label="Aim top center"></button>
+            <button class="aim-cell" data-x="88" data-y="12" aria-label="Aim top right"></button>
+
+            <button class="aim-cell" data-x="12" data-y="50" aria-label="Aim middle left"></button>
+            <button class="aim-cell selected" data-x="50" data-y="50" aria-label="Aim center"></button>
+            <button class="aim-cell" data-x="88" data-y="50" aria-label="Aim middle right"></button>
+
+            <button class="aim-cell" data-x="12" data-y="88" aria-label="Aim bottom left"></button>
+            <button class="aim-cell" data-x="50" data-y="88" aria-label="Aim bottom center"></button>
+            <button class="aim-cell" data-x="88" data-y="88" aria-label="Aim bottom right"></button>
+        </div>
+
+        <div class="aim-marker" id="aimMarker"></div>
+
+        <!-- Ball begins at the penalty spot -->
+        <div class="ball-shadow" id="ballShadow"></div>
+        <div class="ball" id="ball">⚽</div>
+    </div>
+
+    <p class="hint">Tap inside the goal to choose where you want to shoot.</p>
+    <p id="message">Choose your target!</p>
+
+    <button class="shoot-btn" id="shootBtn" onclick="shoot()">
+        ⚽ SHOOT
+    </button>
+
+    <div class="controls">
+        <button onclick="quickAim(12, 12)">↖ Top Left</button>
+        <button onclick="quickAim(50, 12)">⬆ Top Center</button>
+        <button onclick="quickAim(88, 12)">↗ Top Right</button>
+    </div>
+
+    <div class="controls">
+        <button onclick="quickAim(12, 88)">↙ Bottom Left</button>
+        <button onclick="quickAim(50, 88)">⬇ Bottom Center</button>
+        <button onclick="quickAim(88, 88)">↘ Bottom Right</button>
+    </div>
+
+    <button class="play-again" id="restart" onclick="restart()" hidden>
+        Play Again
+    </button>
+
+    <a class="back" href="/">← Back to WhisperBox</a>
+    <!-- Football game advertisement slot -->
+    <div id="football-ad" class="ad-slot" hidden>
+        <!-- AdSense code will go here after approval -->
+    </div>
+</main>
+
+
+<script>
+    let score = 0;
+    let shots = 5;
+    let playing = true;
+    let shooting = false;
+
+    let targetX = 50;
+    let targetY = 50;
+
+    let highscore = Number(
+        localStorage.getItem("whisperboxFootballHighscore") || 0
+    );
+
+    const scoreEl = document.getElementById("score");
+    const shotsEl = document.getElementById("shots");
+    const highscoreEl = document.getElementById("highscore");
+    const keeper = document.getElementById("keeper");
+    const ball = document.getElementById("ball");
+    const shadow = document.getElementById("ballShadow");
+    const message = document.getElementById("message");
+    const restartBtn = document.getElementById("restart");
+    const shootBtn = document.getElementById("shootBtn");
+    const scene = document.getElementById("scene");
+    const aimMarker = document.getElementById("aimMarker");
+    const aimCells = document.querySelectorAll(".aim-cell");
+
+    highscoreEl.textContent = highscore;
+
+    // Goal and pitch coordinates use the 1000 x 680 scene.
+    const START = { x: 500, y: 510 };
+    const GOAL = {
+        left: 250,
+        right: 750,
+        crossbar: 108,
+        ground: 280
+    };
+
+    class PenaltyPhysicsEngine {
+        constructor() {
+            this.active = false;
+            this.frame = 0;
+            this.totalFrames = 25;
+            this.start = { ...START };
+            this.target = { x: 500, y: 195 };
+            this.position = { ...START };
+            this.height = 0;
+            this.result = null;
+            this.keeperX = 500;
+        }
+
+        shoot(x, y, keeperX) {
+            if (this.active) return;
+
+            this.active = true;
+            this.frame = 0;
+            this.result = null;
+            this.target = { x, y };
+            this.keeperX = keeperX;
+            this.position = { ...START };
+            this.height = 0;
+
+            this.animate();
+        }
+
+        animate() {
+            if (!this.active) return;
+
+            this.frame++;
+
+            const t = Math.min(this.frame / this.totalFrames, 1);
+            const eased = t * t * (3 - 2 * t);
+
+            // Ball travels towards the selected target.
+            this.position.x =
+                this.start.x +
+                (this.target.x - this.start.x) * eased;
+
+            this.position.y =
+                this.start.y +
+                (this.target.y - this.start.y) * eased;
+
+            // A curved flight arc gives the ball visible lift.
+            this.height = Math.sin(t * Math.PI) * 105;
+
+            this.render();
+
+            if (t >= 1) {
+                this.resolveShot();
+                return;
+            }
+
+            requestAnimationFrame(() => this.animate());
+        }
+
+        render() {
+            const x = this.position.x;
+            const y = this.position.y;
+
+            // Convert scene coordinates into percentages.
+            ball.style.left = (x / 1000 * 100) + "%";
+            ball.style.top =
+                ((y - this.height) / 680 * 100) + "%";
+
+            const scale = 0.55 + (1 - this.frame / this.totalFrames) * 0.45;
+
+            ball.style.transform =
+                `translate(-50%, -50%) scale(${scale}) rotate(${this.frame * 13}deg)`;
+
+            if (shadow) {
+                shadow.style.left = (x / 1000 * 100) + "%";
+                shadow.style.top = (y / 680 * 100) + "%";
+                shadow.style.opacity =
+                    Math.max(0.12, 0.55 - this.height / 250);
+                shadow.style.transform =
+                    `translate(-50%, -50%) scale(${1 + this.height / 100})`;
+            }
+        }
+
+        resolveShot() {
+            const x = this.target.x;
+            const y = this.target.y;
+
+            // Check the crossbar.
+            if (y <= GOAL.crossbar + 12) {
+                this.finish("WOODWORK", "🥅 CROSSBAR! No goal!");
+                return;
+            }
+
+            // Check the left and right posts.
+            if (x <= GOAL.left + 12 || x >= GOAL.right - 12) {
+                this.finish("WOODWORK", "🥅 POST! No goal!");
+                return;
+            }
+
+            // Check whether the shot is inside the goal.
+            if (
+                x < GOAL.left ||
+                x > GOAL.right ||
+                y < GOAL.crossbar ||
+                y > GOAL.ground
+            ) {
+                this.finish("MISS", "❌ Wide shot! No goal!");
+                return;
+            }
+
+            // Approximate goalkeeper reach using the existing keeper.
+            const keeperSaved =
+                Math.abs(x - this.keeperX) < 125 &&
+                y > 145;
+
+            if (keeperSaved) {
+                this.finish("SAVE", "🧤 SAVED! The goalkeeper stopped it!");
+                return;
+            }
+
+            this.finish("GOAL", "⚽ GOOOAL! Beautiful shot!");
+        }
+
+        finish(result, text) {
+            this.active = false;
+            this.result = result;
+
+            if (result === "GOAL") {
+                score++;
+                scene.classList.add("net-shake");
+            }
+
+            message.textContent = text;
+
+            scoreEl.textContent = score;
+            shotsEl.textContent = shots;
+
+            if (score > highscore) {
+                highscore = score;
+                localStorage.setItem(
+                    "whisperboxFootballHighscore",
+                    highscore
+                );
+                highscoreEl.textContent = highscore;
+            }
+
+            setTimeout(() => this.resetRound(), 900);
+        }
+
+        resetRound() {
+            ball.style.left = "50%";
+            ball.style.top = "74.7%";
+            ball.style.transform = "translate(-50%, -50%)";
+
+            if (shadow) {
+                shadow.style.left = "50%";
+                shadow.style.top = "75%";
+                shadow.style.opacity = "0.45";
+                shadow.style.transform = "translate(-50%, -50%)";
+            }
+
+            keeper.style.left = "50%";
+            keeper.classList.remove(
+                "dive-left",
+                "dive-right",
+                "dive-high"
+            );
+
+            scene.classList.remove("net-shake");
+            aimMarker.style.display = "none";
+
+            if (shots === 0) {
+                playing = false;
+                shooting = false;
+
+                message.textContent =
+                    "🏁 Full Time! Final score: " + score + "/5";
+
+                restartBtn.hidden = false;
+                shootBtn.disabled = true;
+            } else {
+                shooting = false;
+                shootBtn.disabled = false;
+
+                aimCells.forEach(cell => {
+                    cell.disabled = false;
+                });
+
+                message.textContent += " Choose your next target!";
+            }
+        }
+
+        reset() {
+            this.active = false;
+            this.frame = 0;
+            this.position = { ...START };
+            this.height = 0;
+        }
+    }
+
+    const physics = new PenaltyPhysicsEngine();
+
+    function selectAim(x, y) {
+        if (!playing || shooting) return;
+
+        targetX = x;
+        targetY = y;
+
+        aimCells.forEach(cell => {
+            cell.classList.toggle(
+                "selected",
+                Number(cell.dataset.x) === x &&
+                Number(cell.dataset.y) === y
+            );
+        });
+
+        aimMarker.style.left =
+            (24.2 + (x / 100) * 51.6) + "%";
+
+        aimMarker.style.top =
+            (14.7 + (y / 100) * 25.5) + "%";
+
+        aimMarker.style.display = "block";
+        message.textContent = "🎯 Target selected. Press SHOOT!";
+    }
+
+    function quickAim(x, y) {
+        selectAim(x, y);
+    }
+
+    aimCells.forEach(cell => {
+        cell.addEventListener("click", () => {
+            selectAim(
+                Number(cell.dataset.x),
+                Number(cell.dataset.y)
+            );
+        });
+    });
+
+    function shoot() {
+        if (!playing || shooting || shots <= 0) return;
+
+        shooting = true;
+        shootBtn.disabled = true;
+
+        aimCells.forEach(cell => {
+            cell.disabled = true;
+        });
+
+        shots--;
+        shotsEl.textContent = shots;
+
+        const directions = ["left", "center", "right"];
+
+        const keeperDirection =
+            directions[Math.floor(Math.random() * directions.length)];
+
+        const keeperPositions = {
+            left: 320,
+            center: 500,
+            right: 680
+        };
+
+        const keeperX = keeperPositions[keeperDirection];
+
+        keeper.style.left = (keeperX / 1000 * 100) + "%";
+
+        keeper.classList.remove(
+            "dive-left",
+            "dive-right",
+            "dive-high"
+        );
+
+        if (keeperDirection === "left") {
+            keeper.classList.add("dive-left");
+        } else if (keeperDirection === "right") {
+            keeper.classList.add("dive-right");
+        } else {
+            keeper.classList.add("dive-high");
+        }
+
+        // Convert the selected aim into scene coordinates.
+        const destinationX =
+            GOAL.left + (targetX / 100) * (GOAL.right - GOAL.left);
+
+        let destinationY =
+            135 + (targetY / 100) * 135;
+
+        // Occasionally, a high shot catches the crossbar.
+        if (targetY <= 15 && Math.random() < 0.12) {
+            destinationY -= 35;
+        }
+
+        message.textContent = "⚽ Shot taken!";
+
+        physics.shoot(
+            destinationX,
+            destinationY,
+            keeperX
+        );
+    }
+
+    function restart() {
+        physics.reset();
+
+        score = 0;
+        shots = 5;
+        playing = true;
+        shooting = false;
+
+        targetX = 50;
+        targetY = 50;
+
+        scoreEl.textContent = score;
+        shotsEl.textContent = shots;
+
+        keeper.style.left = "50%";
+        keeper.classList.remove(
+            "dive-left",
+            "dive-right",
+            "dive-high"
+        );
+
+        ball.style.left = "50%";
+        ball.style.top = "74.7%";
+        ball.style.transform = "translate(-50%, -50%)";
+
+        if (shadow) {
+            shadow.style.left = "50%";
+            shadow.style.top = "75%";
+            shadow.style.opacity = "0.45";
+            shadow.style.transform = "translate(-50%, -50%)";
+        }
+
+        aimMarker.style.display = "none";
+
+        aimCells.forEach(cell => {
+            cell.disabled = false;
+            cell.classList.toggle(
+                "selected",
+                Number(cell.dataset.x) === 50 &&
+                Number(cell.dataset.y) === 50
+            );
+        });
+
+        shootBtn.disabled = false;
+        restartBtn.hidden = true;
+        scene.classList.remove("net-shake");
+
+        message.textContent = "New match! Choose your target!";
+    }
+</script>
+
+
+</body>
+</html>
