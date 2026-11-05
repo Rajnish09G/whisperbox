@@ -154,6 +154,162 @@
             margin-top: 8px;
         }
 
+        /* Small report link */
+        .report-trigger-wrap {
+            text-align: right;
+            margin: -8px 0 18px;
+        }
+
+        .report-trigger {
+            border: 0;
+            background: transparent;
+            color: #B9A2D4;
+            font: inherit;
+            font-size: 12px;
+            padding: 8px 4px;
+            cursor: pointer;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .report-trigger:hover {
+            color: #E9DFFF;
+        }
+
+        .report-trigger:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Modal background */
+        .report-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            background: rgba(5, 3, 10, 0.78);
+            backdrop-filter: blur(6px);
+        }
+
+        /* Modal box */
+        .report-dialog {
+            width: 100%;
+            max-width: 430px;
+            max-height: 90vh;
+            overflow-y: auto;
+            position: relative;
+            padding: 25px;
+            background: #191323;
+            border: 1px solid #69458D;
+            border-radius: 20px;
+            box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+        }
+
+        .report-dialog h2 {
+            color: #F0E7FA;
+            font-size: 20px;
+            margin: 0 35px 8px 0;
+        }
+
+        .report-dialog > p {
+            color: #B8AFC5;
+            font-size: 13px;
+            line-height: 1.6;
+            margin-bottom: 18px;
+        }
+
+        .report-close {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            width: 34px;
+            height: 34px;
+            border: 1px solid #49365F;
+            border-radius: 10px;
+            background: #251B32;
+            color: #E9DFFF;
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        .report-dialog label {
+            display: block;
+            color: #D8C9E8;
+            font-size: 12px;
+            margin: 14px 0 7px;
+        }
+
+        .report-dialog select,
+        .report-dialog textarea {
+            width: 100%;
+            padding: 12px;
+            background: #0B0813;
+            color: #E9DFFF;
+            border: 1px solid #49365F;
+            border-radius: 10px;
+            font: inherit;
+            font-size: 14px;
+        }
+
+        .report-dialog textarea {
+            min-height: 95px;
+            resize: vertical;
+        }
+
+        .report-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        .report-actions button {
+            flex: 1;
+            min-height: 43px;
+            border-radius: 10px;
+            font: inherit;
+            font-weight: 650;
+            cursor: pointer;
+        }
+
+        .report-cancel {
+            background: #251B32;
+            color: #D8C9E8;
+            border: 1px solid #49365F;
+        }
+
+        .report-submit {
+            background: #7046A0;
+            color: white;
+            border: 1px solid #8B61BA;
+        }
+
+        .report-actions button:disabled,
+        .report-close:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .report-status {
+            margin-top: 12px;
+            font-size: 13px;
+            line-height: 1.5;
+            color: #D8C9E8;
+        }
+
+        .report-success {
+            padding: 14px;
+            margin-top: 14px;
+            border: 1px solid #286044;
+            border-radius: 12px;
+            background: #14291F;
+            color: #A7E8BE;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
         .reply-footer {
             text-align: center;
             margin-top: 30px;
@@ -170,6 +326,13 @@
 
         .hidden {
             display: none !important;
+        }
+
+        button:focus-visible,
+        select:focus-visible,
+        textarea:focus-visible {
+            outline: 2px solid #C7A5F5;
+            outline-offset: 3px;
         }
     </style>
 </head>
@@ -224,6 +387,22 @@
 
         </div>
 
+        <div id="reportSection" class="hidden">
+
+            <div class="report-trigger-wrap">
+                <button
+                    class="report-trigger"
+                    id="openReportButton"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-controls="reportDialog"
+                >
+                    ⚑ Report this reply
+                </button>
+            </div>
+
+        </div>
+
         <div class="privacy-note">
             <span class="privacy-icon">🛡️</span>
             Your private receipt link keeps this conversation
@@ -251,6 +430,88 @@
 
 </main>
 
+<!-- Report modal -->
+<div id="reportOverlay" class="report-overlay hidden">
+
+    <section
+        id="reportDialog"
+        class="report-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="reportTitle"
+        aria-describedby="reportDescription"
+        tabindex="-1"
+    >
+
+        <button
+            type="button"
+            class="report-close"
+            id="closeReportButton"
+            aria-label="Close report dialog"
+        >×</button>
+
+        <h2 id="reportTitle">Report this reply</h2>
+
+        <p id="reportDescription">
+            If this reply is abusive or inappropriate, let us know.
+            Your report will be sent privately to the profile owner.
+        </p>
+
+        <form id="reportForm">
+
+            <label for="reportReason">Reason</label>
+
+            <select id="reportReason" required>
+                <option value="Harassment">Harassment</option>
+                <option value="Threats">Threats</option>
+                <option value="Hate speech">Hate speech</option>
+                <option value="Inappropriate content">Inappropriate content</option>
+                <option value="Other">Other</option>
+            </select>
+
+            <label for="reportDetails">
+                Additional details (optional)
+            </label>
+
+            <textarea
+                id="reportDetails"
+                maxlength="1000"
+                placeholder="Tell us a little more..."
+            ></textarea>
+
+            <p
+                id="reportStatus"
+                class="report-status"
+                role="status"
+                aria-live="polite"
+            ></p>
+
+            <div class="report-actions">
+
+                <button
+                    type="button"
+                    class="report-cancel"
+                    id="cancelReportButton"
+                >
+                    Cancel
+                </button>
+
+                <button
+                    type="submit"
+                    class="report-submit"
+                    id="reportSubmitButton"
+                >
+                    Submit report
+                </button>
+
+            </div>
+
+        </form>
+
+    </section>
+
+</div>
+
 <script>
 const token = location.pathname.split('/').pop();
 
@@ -258,6 +519,72 @@ const statusEl = document.getElementById('status');
 const replySection = document.getElementById('replySection');
 const replyEl = document.getElementById('reply');
 const checkButton = document.getElementById('checkButton');
+
+const reportSection = document.getElementById('reportSection');
+const openReportButton = document.getElementById('openReportButton');
+const reportOverlay = document.getElementById('reportOverlay');
+const reportDialog = document.getElementById('reportDialog');
+const closeReportButton = document.getElementById('closeReportButton');
+const cancelReportButton = document.getElementById('cancelReportButton');
+const reportForm = document.getElementById('reportForm');
+const reportReason = document.getElementById('reportReason');
+const reportDetails = document.getElementById('reportDetails');
+const reportStatus = document.getElementById('reportStatus');
+const reportSubmitButton = document.getElementById('reportSubmitButton');
+
+let reportSubmitted = false;
+let previousFocus = null;
+
+function openReportDialog() {
+
+    if (reportSubmitted) return;
+
+    previousFocus = document.activeElement;
+
+    reportStatus.textContent = '';
+    reportStatus.className = 'report-status';
+
+    reportOverlay.classList.remove('hidden');
+
+    reportDialog.focus();
+    reportReason.focus();
+}
+
+function closeReportDialog() {
+
+    if (reportSubmitButton.disabled) return;
+
+    reportOverlay.classList.add('hidden');
+
+    if (previousFocus) {
+        previousFocus.focus();
+    }
+}
+
+openReportButton.addEventListener('click', openReportDialog);
+
+closeReportButton.addEventListener('click', closeReportDialog);
+
+cancelReportButton.addEventListener('click', closeReportDialog);
+
+reportOverlay.addEventListener('click', (event) => {
+
+    if (event.target === reportOverlay) {
+        closeReportDialog();
+    }
+
+});
+
+document.addEventListener('keydown', (event) => {
+
+    if (
+        event.key === 'Escape' &&
+        !reportOverlay.classList.contains('hidden')
+    ) {
+        closeReportDialog();
+    }
+
+});
 
 async function check() {
 
@@ -283,6 +610,7 @@ async function check() {
     statusEl.append(loading);
 
     replySection.classList.add('hidden');
+    reportSection.classList.add('hidden');
 
     try {
 
@@ -315,7 +643,10 @@ async function check() {
         if (d.has_reply) {
 
             icon.textContent = '💜';
-            heading.textContent = 'Someone took the time to reply!';
+
+            heading.textContent =
+                'Someone took the time to reply!';
+
             description.textContent =
                 'Your private reply is waiting for you below.';
 
@@ -323,12 +654,16 @@ async function check() {
             badge.classList.add('replied');
 
             replyEl.textContent = d.reply;
+
             replySection.classList.remove('hidden');
+            reportSection.classList.remove('hidden');
 
         } else {
 
             icon.textContent = '⏳';
+
             heading.textContent = 'No reply just yet';
+
             description.textContent =
                 'Your message has been delivered. Come back later to see if there is a reply waiting for you.';
 
@@ -356,6 +691,7 @@ async function check() {
         description.textContent = err.message;
 
         card.append(icon, heading, description);
+
         statusEl.replaceChildren(card);
 
     } finally {
@@ -365,6 +701,87 @@ async function check() {
 
     }
 }
+
+reportForm.addEventListener('submit', async (event) => {
+
+    event.preventDefault();
+
+    if (reportSubmitted) return;
+
+    reportSubmitButton.disabled = true;
+    cancelReportButton.disabled = true;
+    closeReportButton.disabled = true;
+
+    reportSubmitButton.textContent = 'Submitting...';
+    reportStatus.textContent = '';
+
+    try {
+
+        const response = await fetch(
+            '/api/replies/' + encodeURIComponent(token) + '/report',
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    reason: reportReason.value,
+                    details: reportDetails.value
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+
+            reportStatus.textContent =
+                data.detail || 'Could not submit your report.';
+
+            return;
+        }
+
+        reportSubmitted = true;
+
+        reportStatus.className = 'report-success';
+
+        reportStatus.textContent =
+            '✓ Thank you! Your report has been submitted privately.';
+
+        reportReason.disabled = true;
+        reportDetails.disabled = true;
+
+        reportSubmitButton.textContent = 'Report submitted';
+        reportSubmitButton.disabled = true;
+
+        cancelReportButton.textContent = 'Close';
+        cancelReportButton.disabled = false;
+
+        closeReportButton.disabled = false;
+
+        openReportButton.textContent = '✓ Report submitted';
+        openReportButton.disabled = true;
+
+    } catch {
+
+        reportStatus.textContent =
+            'Unable to connect. Please try again.';
+
+    } finally {
+
+        if (!reportSubmitted) {
+
+            reportSubmitButton.disabled = false;
+            cancelReportButton.disabled = false;
+            closeReportButton.disabled = false;
+
+            reportSubmitButton.textContent = 'Submit report';
+
+        }
+
+    }
+
+});
 
 checkButton.addEventListener('click', check);
 

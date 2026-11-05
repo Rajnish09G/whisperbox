@@ -1,8 +1,19 @@
+
 from datetime import datetime, timezone
-from sqlalchemy import String, Text, Boolean, DateTime
+
+from sqlalchemy import (
+    String,
+    Text,
+    Boolean,
+    DateTime,
+    Integer,
+    ForeignKey,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
+
 from .database import Base
-from sqlalchemy import Integer
+
 
 class Message(Base):
     __tablename__ = "messages"
@@ -30,21 +41,59 @@ class LoginAttempt(Base):
         DateTime(timezone=True), nullable=True
     )
 
+
 class MessageRateLimit(Base):
     __tablename__ = "message_rate_limits"
 
-    ip_hash: Mapped[str] = mapped_column(
-        String(64),
-        primary_key=True
-    )
-
+    ip_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     message_count: Mapped[int] = mapped_column(
-        Integer,
-        default=0,
-        nullable=False
+        Integer, default=0, nullable=False
+    )
+    window_started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
     )
 
-    window_started_at: Mapped[datetime] = mapped_column(
+
+class Report(Base):
+    __tablename__ = "reports"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "message_id",
+            "reporter_type",
+            name="unique_message_reporter_type",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+
+    message_id: Mapped[int | None] = mapped_column(
+        ForeignKey("messages.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    reporter_type: Mapped[str] = mapped_column(
+        String(20), nullable=False
+    )
+
+    reason: Mapped[str] = mapped_column(
+        String(100), nullable=False
+    )
+
+    details: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+
+    message_snapshot: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )
+
+    reply_snapshot: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        nullable=False
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
     )

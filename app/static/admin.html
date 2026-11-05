@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,6 +5,91 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>WhisperBox Inbox</title>
     <link rel="stylesheet" href="/static/style.css">
+    <style>
+    .confirm-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.75);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        z-index: 9999;
+    }
+
+    .confirm-overlay.hidden {
+        display: none;
+    }
+
+    .confirm-box {
+        width: 100%;
+        max-width: 380px;
+        padding: 25px;
+        background: #191323;
+        border: 1px solid #553B70;
+        border-radius: 18px;
+        text-align: center;
+    }
+
+    .confirm-box h2 {
+        color: #E9DFFF;
+        margin-bottom: 10px;
+    }
+
+    .confirm-box p {
+        color: #B8AFC5;
+        line-height: 1.6;
+    }
+
+    .confirm-actions {
+        display: flex;
+        gap: 10px;
+        margin-top: 22px;
+    }
+
+    .confirm-actions button {
+        flex: 1;
+    }
+
+    .confirm-danger {
+        background: #8B3450 !important;
+    }
+
+    .toast-message {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translate(-50%, 20px);
+        width: max-content;
+        max-width: calc(100% - 32px);
+        padding: 13px 18px;
+        border: 1px solid #553B70;
+        border-radius: 12px;
+        background: #21162F;
+        color: #E9DFFF;
+        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.4);
+        z-index: 10000;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity .2s ease, transform .2s ease, visibility .2s;
+        text-align: center;
+    }
+
+    .toast-message.show {
+        opacity: 1;
+        visibility: visible;
+        transform: translate(-50%, 0);
+    }
+
+    .toast-message.success {
+        border-color: #397B59;
+    }
+
+    .toast-message.error {
+        border-color: #8B3450;
+    }
+
+</style>
 </head>
 <body>
 <main class="wrap">
@@ -14,22 +98,14 @@
         <a href="/">View profile</a>
     </div>
 
-    <section class="panel" id="loginPanel">
+    <section class="panel hidden" id="loginPanel">
         <h2>Owner login</h2>
-
         <form id="login" class="stack">
-            <input class="field" id="username"
-                   placeholder="Username" required>
-
-            <input class="field" id="password"
-                   type="password" placeholder="Password" required>
-
+            <input class="field" id="username" placeholder="Username" required>
+            <input class="field" id="password" type="password" placeholder="Password" required>
             <button class="primary" id="loginButton">Log in</button>
-
-            <p id="loginError" class="hidden"
-               role="alert" aria-live="polite"
-               style="color:#e06478;margin:8px 0 0;">
-            </p>
+            <p id="loginError" class="hidden" role="alert" aria-live="polite"
+               style="color:#e06478;margin:8px 0 0;"></p>
         </form>
     </section>
 
@@ -39,99 +115,317 @@
             <button class="secondary" id="logout">Log out</button>
         </div>
         <div id="messages"></div>
+
+        <section class="panel" style="margin-top:24px;">
+            <div class="top">
+                <h2>⚑ Reports</h2>
+                <button class="secondary" id="refreshReports" type="button">Refresh</button>
+            </div>
+            <p class="small">Private reports submitted by visitors and reports you flagged from your inbox.</p>
+            <div id="reports" aria-live="polite">
+                <p class="small">Loading reports...</p>
+            </div>
+        </section>
     </section>
 
     <p class="footer">Only you can access this inbox.</p>
 </main>
 
+<div id="confirmModal" class="confirm-overlay hidden">
+    <div class="confirm-box">
+        <div style="font-size:35px;margin-bottom:12px;" id="confirmIcon">⚑</div>
+
+        <h2 id="confirmTitle">Are you sure?</h2>
+
+        <p id="confirmMessage">Please confirm this action.</p>
+
+        <div class="confirm-actions">
+            <button class="secondary" id="confirmCancel" type="button">
+                Cancel
+            </button>
+
+            <button class="primary confirm-danger" id="confirmOkay" type="button">
+                Confirm
+            </button>
+        </div>
+    </div>
+</div>
+
+<div id="toastMessage" class="toast-message" role="status" aria-live="polite"></div>
+
 <script>
-async function load() {
-    const r = await fetch('/api/inbox');
 
-    if (r.status === 401) {
-        document.getElementById('loginPanel').classList.remove('hidden');
-        document.getElementById('inboxPanel').classList.add('hidden');
-        return;
-    }
+let toastTimer;
 
-    const rows = await r.json();
+function showToast(message, type = 'success') {
+    const toast = document.getElementById('toastMessage');
+    toast.textContent = message;
+    toast.className = 'toast-message ' + type + ' show';
 
-    document.getElementById('loginPanel').classList.add('hidden');
-    document.getElementById('inboxPanel').classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+    }, 3200);
+}
 
-    const box = document.getElementById('messages');
-    box.replaceChildren();
+    function askConfirmation(title, message, icon, confirmText) {
+    return new Promise(resolve => {
+        const modal = document.getElementById('confirmModal');
+        const titleEl = document.getElementById('confirmTitle');
+        const messageEl = document.getElementById('confirmMessage');
+        const iconEl = document.getElementById('confirmIcon');
+        const confirmBtn = document.getElementById('confirmOkay');
+        const cancelBtn = document.getElementById('confirmCancel');
 
-    if (!rows.length) {
-        box.textContent = 'No messages yet. Share your profile link to get started.';
-        return;
-    }
+        titleEl.textContent = title;
+        messageEl.textContent = message;
+        iconEl.textContent = icon;
+        confirmBtn.textContent = confirmText;
 
-    rows.forEach(m => {
-        const el = document.createElement('article');
-        el.className = 'message';
+        modal.classList.remove('hidden');
 
-        const p = document.createElement('p');
-        p.textContent = m.body;
+        function finish(result) {
+            modal.classList.add('hidden');
+            confirmBtn.removeEventListener('click', onConfirm);
+            cancelBtn.removeEventListener('click', onCancel);
+            resolve(result);
+        }
 
-        const meta = document.createElement('div');
-        meta.className = 'small';
-        meta.textContent =
-            (m.instagram ? 'Instagram: @' + m.instagram + ' · ' : '') +
-            new Date(m.created_at).toLocaleString();
+        function onConfirm() {
+            finish(true);
+        }
 
-        const reply = document.createElement('textarea');
-        reply.className = 'field';
-        reply.placeholder = 'Write a private reply...';
-        reply.value = m.reply || '';
+        function onCancel() {
+            finish(false);
+        }
 
-        const actions = document.createElement('div');
-        actions.className = 'actions';
-
-        const save = document.createElement('button');
-        save.className = 'primary';
-        save.textContent = 'Save reply';
-
-        save.onclick = async () => {
-            const res = await fetch('/api/messages/' + m.id + '/reply', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({reply: reply.value})
-            });
-
-            alert(res.ok
-                ? 'Reply saved. The sender can read it using their receipt link.'
-                : 'Could not save reply.');
-        };
-
-        const fav = document.createElement('button');
-        fav.className = 'secondary';
-        fav.textContent = m.favorite ? '★ Favourited' : '☆ Favourite';
-
-        fav.onclick = async () => {
-            await fetch('/api/messages/' + m.id + '/favorite', {
-                method: 'POST'
-            });
-            load();
-        };
-
-        const del = document.createElement('button');
-        del.className = 'secondary';
-        del.textContent = 'Delete';
-
-        del.onclick = async () => {
-            if (confirm('Delete this message?')) {
-                await fetch('/api/messages/' + m.id, {
-                    method: 'DELETE'
-                });
-                load();
-            }
-        };
-
-        actions.append(save, fav, del);
-        el.append(p, meta, reply, actions);
-        box.append(el);
+        confirmBtn.addEventListener('click', onConfirm);
+        cancelBtn.addEventListener('click', onCancel);
     });
+}
+async function loadReports() {
+    const box = document.getElementById('reports');
+    box.textContent = 'Loading reports...';
+
+    try {
+        const response = await fetch('/api/reports');
+
+        if (response.status === 401) {
+            box.textContent = 'Please log in to view reports.';
+            return;
+        }
+
+        if (!response.ok) {
+            box.textContent = 'Could not load reports. Please try again.';
+            return;
+        }
+
+        const reports = await response.json();
+        box.replaceChildren();
+
+        if (!Array.isArray(reports) || reports.length === 0) {
+            box.textContent = 'No reports have been submitted.';
+            return;
+        }
+
+        reports.forEach(report => {
+            const card = document.createElement('article');
+            card.className = 'message';
+
+            const title = document.createElement('h3');
+            title.textContent = report.reporter_type === 'visitor'
+                ? 'Visitor report about your private reply'
+                : 'Message flagged by you';
+
+            const meta = document.createElement('div');
+            meta.className = 'small';
+            const created = report.created_at
+                ? new Date(report.created_at).toLocaleString()
+                : 'Date unavailable';
+            meta.textContent = `${report.reporter_type || 'Unknown'} · ${created}`;
+
+            const reason = document.createElement('p');
+            reason.textContent = 'Reason: ' + (report.reason || 'Not specified');
+
+            const message = document.createElement('p');
+            message.textContent = 'Original message: ' +
+                (report.message_snapshot || '[Message unavailable]');
+
+            card.append(title, meta, reason, message);
+
+            if (report.reply_snapshot) {
+                const reply = document.createElement('p');
+                reply.textContent = 'Private reply: ' + report.reply_snapshot;
+                card.append(reply);
+            }
+
+            if (report.details) {
+                const details = document.createElement('p');
+                details.textContent = 'Additional details: ' + report.details;
+                card.append(details);
+            }
+
+            box.append(card);
+        });
+    } catch {
+        box.textContent = 'Unable to connect while loading reports.';
+    }
+}
+
+async function load() {
+    try {
+        const r = await fetch('/api/inbox');
+
+        if (r.status === 401) {
+            document.getElementById('loginPanel').classList.remove('hidden');
+            document.getElementById('inboxPanel').classList.add('hidden');
+            return;
+        }
+
+        if (!r.ok) {
+            throw new Error('Could not load your inbox.');
+        }
+
+        const rows = await r.json();
+
+        document.getElementById('loginPanel').classList.add('hidden');
+        document.getElementById('inboxPanel').classList.remove('hidden');
+
+        const box = document.getElementById('messages');
+        box.replaceChildren();
+
+        if (!rows.length) {
+            box.textContent = 'No messages yet. Share your profile link to get started.';
+        } else {
+            rows.forEach(m => {
+                const el = document.createElement('article');
+                el.className = 'message';
+
+                const p = document.createElement('p');
+                p.textContent = m.body;
+
+                const meta = document.createElement('div');
+                meta.className = 'small';
+                meta.textContent =
+                    (m.instagram ? 'Instagram: @' + m.instagram + ' · ' : '') +
+                    new Date(m.created_at).toLocaleString();
+
+                const reply = document.createElement('textarea');
+                reply.className = 'field';
+                reply.placeholder = 'Write a private reply...';
+                reply.value = m.reply || '';
+
+                const actions = document.createElement('div');
+                actions.className = 'actions';
+
+                const save = document.createElement('button');
+                save.className = 'primary';
+                save.textContent = 'Save reply';
+                save.onclick = async () => {
+                    try {
+                        const res = await fetch('/api/messages/' + m.id + '/reply', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({reply: reply.value})
+                        });
+                        if (res.ok) {
+                            showToast('Reply saved. The sender can read it using their receipt link.');
+                        } else {
+                            const data = await res.json().catch(() => ({}));
+                            showToast(data.detail || 'Could not save reply.', 'error');
+                        }
+                    } catch {
+                        showToast('Unable to connect. Please try again.', 'error');
+                    }
+                };
+
+                const fav = document.createElement('button');
+                fav.className = 'secondary';
+                fav.textContent = m.favorite ? '★ Favourited' : '☆ Favourite';
+                fav.onclick = async () => {
+                    try {
+                        const res = await fetch('/api/messages/' + m.id + '/favorite', {
+                            method: 'POST'
+                        });
+                        if (res.ok) load();
+                        else showToast('Could not update favourite.', 'error');
+                    } catch {
+                        showToast('Unable to connect. Please try again.', 'error');
+                    }
+                };
+
+                const report = document.createElement('button');
+                report.className = 'secondary';
+                report.textContent = '⚑ Report';
+                report.onclick = async () => {
+                    const confirmed = await askConfirmation(
+                        'Report this message?',
+                        'This message will be privately flagged for your review.',
+                        '⚑',
+                        'Report'
+                    );
+
+                    if (!confirmed) return;
+
+                    try {
+                        const res = await fetch('/api/messages/' + m.id + '/report', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({
+                                reason: 'Other',
+                                details: 'Flagged by the owner from the inbox.'
+                            })
+                        });
+                        const data = await res.json();
+                        if (res.ok) {
+                            showToast('Message reported successfully.');
+                            loadReports();
+                        } else {
+                            showToast(data.detail || 'Could not report this message.', 'error');
+                        }
+                    } catch {
+                        showToast('Unable to connect. Please try again.', 'error');
+                    }
+                };
+
+                const del = document.createElement('button');
+                del.className = 'secondary';
+                del.textContent = 'Delete';
+                del.onclick = async () => {
+                    const confirmed = await askConfirmation(
+                        'Delete this message?',
+                        'This action cannot be undone. Are you sure?',
+                        '🗑️',
+                        'Delete'
+                    );
+
+                    if (!confirmed) return;
+                    try {
+                        const res = await fetch('/api/messages/' + m.id, {
+                            method: 'DELETE'
+                        });
+                        if (res.ok) {
+                            showToast('Message deleted.');
+                            load();
+                        } else {
+                            showToast('Could not delete this message.', 'error');
+                        }
+                    } catch {
+                        showToast('Unable to connect. Please try again.', 'error');
+                    }
+                };
+
+                actions.append(save, fav, report, del);
+                el.append(p, meta, reply, actions);
+                box.append(el);
+            });
+        }
+
+        await loadReports();
+    } catch {
+        document.getElementById('messages').textContent =
+            'Unable to load your inbox. Please refresh the page.';
+    }
 }
 
 document.getElementById('login').onsubmit = async e => {
@@ -142,7 +436,6 @@ document.getElementById('login').onsubmit = async e => {
 
     error.classList.add('hidden');
     error.textContent = '';
-
     button.disabled = true;
     button.textContent = 'Logging in...';
 
@@ -160,18 +453,15 @@ document.getElementById('login').onsubmit = async e => {
             error.textContent = r.status === 429
                 ? 'Too many attempts. Please try again after 15 minutes.'
                 : 'Incorrect username or password. Please try again.';
-
             error.classList.remove('hidden');
             return;
         }
 
         document.getElementById('password').value = '';
         await load();
-
     } catch {
         error.textContent = 'Unable to connect. Please try again.';
         error.classList.remove('hidden');
-
     } finally {
         button.disabled = false;
         button.textContent = 'Log in';
@@ -183,10 +473,11 @@ document.getElementById('logout').onclick = async () => {
     load();
 };
 
+document.getElementById('refreshReports').onclick = loadReports;
+
 document.getElementById('username').addEventListener('input', () => {
     document.getElementById('loginError').classList.add('hidden');
 });
-
 document.getElementById('password').addEventListener('input', () => {
     document.getElementById('loginError').classList.add('hidden');
 });

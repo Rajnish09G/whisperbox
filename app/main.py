@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from .database import Base, engine, get_db
-from .models import Message, LoginAttempt, MessageRateLimit
+from .models import Message, LoginAttempt, MessageRateLimit, Report
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -61,6 +61,9 @@ class LoginIn(BaseModel):
 class ReplyIn(BaseModel):
     reply: str = Field(min_length=1, max_length=1500)
 
+class ReportIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=100)
+    details: Optional[str] = Field(default=None, max_length=1000)
 
 def require_owner(request: Request):
     if not request.session.get("owner"):
@@ -125,6 +128,21 @@ def get_message_rate_limit(db: Session, ip_hash: str, now: datetime):
 def home():
     return FileResponse(BASE_DIR / "static" / "index.html")
 
+@app.get("/privacy")
+def privacy_page():
+    return FileResponse(BASE_DIR / "static" / "privacy.html")
+
+@app.get("/terms")
+def terms_page():
+    return FileResponse(BASE_DIR / "static" / "terms.html")
+
+@app.get("/about")
+def about_page():
+    return FileResponse(BASE_DIR / "static" / "about.html")
+
+@app.get("/contact")
+def contact_page():
+    return FileResponse(BASE_DIR / "static" / "contact.html")
 
 @app.get("/my-whisperbox-panel")
 def admin_page():
@@ -220,6 +238,62 @@ def read_reply(token: str, db: Session = Depends(get_db)):
         "has_reply": bool(message.reply)
     }
 
+@app.post("/api/replies/{token}/report")
+def report_reply(
+    token: str,
+    payload: ReportIn,
+    db: Session = Depends(get_db)
+):
+    message = db.query(Message).filter(
+        Message.receipt_hash == token_hash(token)
+    ).first()
+
+    if not message or not message.reply:
+        raise HTTPException(
+            status_code=404,
+            detail="Reply not found."
+        )
+
+    allowed_reasons = {
+        "Harassment",
+        "Threats",
+        "Hate speech",
+        "Inappropriate content",
+        "Other"
+    }
+
+    reason = payload.reason.strip()
+
+    if reason not in allowed_reasons:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid report reason."
+        )
+
+    existing = db.query(Report).filter(
+        Report.message_id == message.id,
+        Report.reporter_type == "visitor"
+    ).first()
+
+    if existing:
+        raise HTTPException(
+            status_code=409,
+            detail="This reply has already been reported."
+        )
+
+    report = Report(
+        message_id=message.id,
+        reporter_type="visitor",
+        reason=reason,
+        details=payload.details.strip() if payload.details else None,
+        message_snapshot=message.body,
+        reply_snapshot=message.reply
+    )
+
+    db.add(report)
+    db.commit()
+
+    return {"ok": True, "notice": "Report submitted successfully."}
 
 @app.post("/api/login")
 def login(
@@ -320,6 +394,30 @@ def inbox(
         "created_at": m.created_at.isoformat()
     } for m in rows]
 
+@app.get("/api/reports")
+def get_reports(
+    _: bool = Depends(require_owner),
+    db: Session = Depends(get_db)
+):
+    reports = (
+        db.query(Report)
+        .order_by(Report.created_at.desc())
+        .all()
+    )
+
+    return [
+        {
+            "id": report.id,
+            "message_id": report.message_id,
+            "reporter_type": report.reporter_type,
+            "reason": report.reason,
+            "details": report.details,
+            "message_snapshot": report.message_snapshot,
+            "reply_snapshot": report.reply_snapshot,
+            "created_at": report.created_at.isoformat()
+        }
+        for report in reports
+    ]
 
 @app.post("/api/messages/{message_id}/reply")
 def send_reply(
@@ -364,6 +462,62 @@ def toggle_favorite(
 
     return {"favorite": message.is_favorite}
 
+@app.post("/api/messages/{message_id}/report")
+def report_message(
+    message_id: int,
+    payload: ReportIn,
+    _: bool = Depends(require_owner),
+    db: Session = Depends(get_db)
+):
+    message = db.get(Message, message_id)
+
+    if not message:
+        raise HTTPException(
+            status_code=404,
+            detail="Message not found."
+        )
+
+    allowed_reasons = {
+        "Spam",
+        "Harassment",
+        "Threats",
+        "Hate speech",
+        "Inappropriate content",
+        "Other"
+    }
+
+    reason = payload.reason.strip()
+
+    if reason not in allowed_reasons:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid report reason."
+        )
+
+    existing = db.query(Report).filter(
+        Report.message_id == message.id,
+        Report.reporter_type == "owner"
+    ).first()
+
+    if existing:
+        raise HTTPException(
+            status_code=409,
+            detail="This message has already been reported."
+        )
+
+    report = Report(
+        message_id=message.id,
+        reporter_type="owner",
+        reason=reason,
+        details=payload.details.strip() if payload.details else None,
+        message_snapshot=message.body,
+        reply_snapshot=message.reply
+    )
+
+    db.add(report)
+    db.commit()
+
+    return {"ok": True, "notice": "Report saved successfully."}
 
 @app.delete("/api/messages/{message_id}")
 def delete_message(
