@@ -13,6 +13,7 @@ load_dotenv()
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -162,7 +163,9 @@ def profile():
         "instagram": os.getenv("INSTAGRAM_PROFILE", "")
     }
 
-
+@app.get("/ads.txt", response_class=PlainTextResponse)
+def ads_txt():
+    return "google.com, pub-9718143833972934, DIRECT, f08c47fec0942fa0"
 
 @app.post("/api/messages")
 def create_message(
