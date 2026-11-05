@@ -126,7 +126,7 @@ def home():
     return FileResponse(BASE_DIR / "static" / "index.html")
 
 
-@app.get("/admin")
+@app.get("/my-whisperbox-panel")
 def admin_page():
     return FileResponse(BASE_DIR / "static" / "admin.html")
 
