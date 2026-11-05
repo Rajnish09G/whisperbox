@@ -1,13 +1,213 @@
+
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WhisperBox — Ask me anything</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><main class="wrap">
-<header class="profile"><div class="avatar">✦</div><div class="eyebrow">A little space to be curious</div><h1 id="name">Your Name</h1><p class="muted" id="bio">Ask me anything, anonymously.</p></header>
-<section class="panel"><h2>🎲 Roll a random question</h2><div class="question" id="question">Tap the dice and let fate choose.</div><button class="dice" id="roll">🎲 Roll the dice</button></section>
-<section class="panel"><h2>💌 Send an anonymous message</h2><form id="messageForm" class="stack"><textarea class="field" id="body" maxlength="1500" placeholder="Write a question, confession, compliment or anything..." required></textarea><input class="field" id="instagram" maxlength="80" placeholder="Instagram username (optional — only if you want to reveal it)"><div class="small">Your Instagram username is optional. If provided, it will be visible only to the profile owner.</div><button class="primary">Send anonymously ✨</button></form><div id="result" class="notice hidden"></div></section>
-<div class="footer">Made with a little mystery ✨ · <a href="/admin">Owner login</a></div>
-</main><script>
-const questions=["What is one thing you have never told anyone?","Who was your first crush?","What is your biggest green flag?","What is a song that reminds you of someone?","What is one question you are afraid to ask me?","What is your funniest memory with me?","What is something you wish people understood about you?","Truth: what was your first impression of me?","If we could go anywhere, where would we go?","What is one thing that instantly makes your day better?","What is your most unpopular opinion?","Give me a compliment without saying my name."];
-document.getElementById('roll').onclick=()=>{document.getElementById('question').textContent=questions[Math.floor(Math.random()*questions.length)];document.getElementById('body').value=document.getElementById('question').textContent;};
-fetch('/api/profile').then(r=>r.json()).then(p=>{document.getElementById('name').textContent=p.name;document.getElementById('bio').textContent=p.bio;});
-document.getElementById('messageForm').onsubmit=async e=>{e.preventDefault();const b=document.querySelector('#messageForm button');b.disabled=true;b.textContent='Sending...';try{const r=await fetch('/api/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({body:document.getElementById('body').value,instagram:document.getElementById('instagram').value})});const d=await r.json();if(!r.ok)throw Error(d.detail||'Could not send.');document.getElementById('result').classList.remove('hidden');document.getElementById('result').innerHTML='Message sent! Save this private receipt link to check for a reply:<br><a id="receipt"></a>';const a=document.getElementById('receipt');a.href=d.receipt_url;a.textContent=location.origin+d.receipt_url;document.getElementById('messageForm').reset();}catch(err){alert(err.message)}finally{b.disabled=false;b.textContent='Send anonymously ✨';}};
-</script></body></html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>WhisperBox — Ask me anything</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="wrap">
+
+    <header class="profile">
+        <div class="avatar">✦</div>
+        <div class="eyebrow">A little space to be curious</div>
+        <h1 id="name">Your Name</h1>
+        <p class="muted" id="bio">Ask me anything, anonymously.</p>
+    </header>
+
+    <section class="panel">
+        <h2>🎲 Ask Something Fun</h2>
+
+        <select class="field" id="category">
+            <option value="all">✨ Surprise Me</option>
+            <option value="flirty">💕 Flirty Questions</option>
+            <option value="crush">👀 Crush & Love</option>
+            <option value="bff">🫂 BFF & Friendship</option>
+            <option value="boys">😈 Boys' Questions</option>
+            <option value="honest">🤫 No Lies / Confessions</option>
+            <option value="funny">😂 Funny & Savage</option>
+            <option value="hinglish">❤️ Hinglish</option>
+        </select>
+
+        <div class="question" id="question">
+            Tap the dice and let fate choose.
+        </div>
+
+        <button class="dice" id="roll">🎲 Roll the dice</button>
+    </section>
+
+    <section class="panel">
+        <h2>💌 Send an anonymous message</h2>
+
+        <form id="messageForm" class="stack">
+            <textarea
+                class="field"
+                id="body"
+                maxlength="1500"
+                placeholder="Write a question, confession, compliment or anything..."
+                required
+            ></textarea>
+
+            <input
+                class="field"
+                id="instagram"
+                maxlength="80"
+                placeholder="Instagram username (optional — only if you want to reveal it)"
+            >
+
+            <div class="small">
+                Your Instagram username is optional. If provided, it will be visible only to the profile owner.
+            </div>
+
+            <button class="primary">Send anonymously ✨</button>
+        </form>
+
+        <div id="result" class="notice hidden"></div>
+    </section>
+
+    <div class="footer">
+    Crafted with 💜 by <strong>daalchawal_41rupees</strong> · WhisperBox
+    </div>
+
+</main>
+
+<script>
+const questionCategories = {
+    flirty: [
+        "Would you go on a date with me? 😏",
+        "What's your biggest turn-on?",
+        "Kiss or cuddle?",
+        "Cute face or hot body?",
+        "Have you ever flirted just for fun?",
+        "What's the first thing you notice about someone?"
+    ],
+
+    crush: [
+        "Who was your first crush?",
+        "Koi secret crush hai kya? 👀",
+        "Abhi kisko dekh ke smile aa jaati hai?",
+        "Kabhi friend pe crush hua hai?",
+        "Kisi ko secretly stalk karte ho?",
+        "Single ho ya kisi ke khayalon mein busy?"
+    ],
+
+    bff: [
+        "Who is your most trusted friend?",
+        "Tere group ka sabse bada flirt kaun hai?",
+        "Best friend ki kaunsi aadat irritate karti hai?",
+        "Apne BFF ka sabse bada secret pata hai?",
+        "BFF ya crush — whom would you choose?",
+        "Which friend knows all your secrets?"
+    ],
+
+    boys: [
+        "Boobs or ass? 😏",
+        "Looks or personality?",
+        "Short girls or tall girls?",
+        "What's your biggest green flag in a girl?",
+        "Have you ever checked someone out secretly?",
+        "What's your biggest red flag?"
+    ],
+
+    honest: [
+        "Ek sach batao jo aaj tak chhupaya hai.",
+        "Have you ever cheated?",
+        "Kabhi best friend se jhoot bola hai?",
+        "Kisko jealous feel karwana chahte ho?",
+        "What's something you pretend not to care about?",
+        "Kisi ko reject karke regret hua?"
+    ],
+
+    funny: [
+        "Describe your love life in one word 😂",
+        "Who is the biggest drama queen in your group?",
+        "What's your most embarrassing moment?",
+        "Who is most likely to get married first?",
+        "What's the weirdest thing you've ever done?",
+        "Who is the biggest flirt in your friend circle?"
+    ],
+
+    hinglish: [
+        "Dil mein koi hai ya abhi vacancy hai? 😂",
+        "Agar main date pe bulaun toh aaoge?",
+        "Mere baare mein pehli impression kya thi?",
+        "Kabhi kisi ko secretly miss kiya?",
+        "Tum single ho ya bas acting kar rahe ho?",
+        "Ek baat jo mujhe kabhi nahi bata paaye?"
+    ]
+};
+
+const allQuestions = Object.values(questionCategories).flat();
+
+// Random question generator
+document.getElementById('roll').onclick = () => {
+    const category = document.getElementById('category').value;
+
+    const questions = category === 'all'
+        ? allQuestions
+        : questionCategories[category];
+
+    const randomQuestion =
+        questions[Math.floor(Math.random() * questions.length)];
+
+    document.getElementById('question').textContent = randomQuestion;
+    document.getElementById('body').value = randomQuestion;
+};
+
+// Load profile information
+fetch('/api/profile')
+    .then(r => r.json())
+    .then(p => {
+        document.getElementById('name').textContent = p.name;
+        document.getElementById('bio').textContent = p.bio;
+    })
+    .catch(err => console.error('Profile loading failed:', err));
+
+// Submit anonymous message
+document.getElementById('messageForm').onsubmit = async e => {
+    e.preventDefault();
+
+    const b = document.querySelector('#messageForm button');
+    b.disabled = true;
+    b.textContent = 'Sending...';
+
+    try {
+        const r = await fetch('/api/messages', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                body: document.getElementById('body').value,
+                instagram: document.getElementById('instagram').value
+            })
+        });
+
+        const d = await r.json();
+
+        if (!r.ok) throw Error(d.detail || 'Could not send.');
+
+        document.getElementById('result').classList.remove('hidden');
+
+        document.getElementById('result').innerHTML =
+            'Message sent! Save this private receipt link to check for a reply:<br><a id="receipt"></a>';
+
+        const a = document.getElementById('receipt');
+        a.href = d.receipt_url;
+        a.textContent = location.origin + d.receipt_url;
+
+        document.getElementById('messageForm').reset();
+
+    } catch (err) {
+        alert(err.message);
+
+    } finally {
+        b.disabled = false;
+        b.textContent = 'Send anonymously ✨';
+    }
+};
+</script>
+</body>
+</html>
