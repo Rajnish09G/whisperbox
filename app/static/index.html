@@ -221,6 +221,53 @@ fetch('/api/profile')
     .catch(err => console.error('Profile loading failed:', err));
 
 // Submit anonymous message
+// Restore the private reply button when returning to WhisperBox
+function showReceiptButton(receiptUrl) {
+    const result = document.getElementById('result');
+    result.replaceChildren();
+    result.classList.remove('hidden');
+
+    const message = document.createElement('p');
+    message.textContent = 'Your anonymous message was sent successfully! 💜';
+
+    const description = document.createElement('p');
+    description.textContent =
+        'Want to check whether you received a reply? Use your private button below.';
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'primary';
+    button.textContent = 'View Your Reply 💜';
+
+    button.onclick = () => {
+        window.location.assign(receiptUrl);
+    };
+
+    const reminder = document.createElement('p');
+    reminder.className = 'small';
+    reminder.textContent =
+        'Keep this private receipt link safe. You will need it to check your reply later.';
+
+    result.append(message, description, button, reminder);
+}
+
+// Restore receipt button on page load
+const savedReceiptUrl = sessionStorage.getItem('whisperboxReceiptUrl');
+
+if (savedReceiptUrl) {
+    showReceiptButton(savedReceiptUrl);
+}
+
+// Also restore when returning through browser navigation
+window.addEventListener('pageshow', () => {
+    const savedUrl = sessionStorage.getItem('whisperboxReceiptUrl');
+
+    if (savedUrl) {
+        showReceiptButton(savedUrl);
+    }
+});
+
+// Submit anonymous message
 document.getElementById('messageForm').onsubmit = async e => {
     e.preventDefault();
 
@@ -244,38 +291,16 @@ document.getElementById('messageForm').onsubmit = async e => {
 
         if (!r.ok) throw Error(d.detail || 'Could not send.');
 
-        const result = document.getElementById('result');
-        result.replaceChildren();
-        result.classList.remove('hidden');
-
-        const message = document.createElement('p');
-        message.textContent = 'Your anonymous message was sent successfully! 💜';
-
-        const description = document.createElement('p');
-        description.textContent =
-            'Want to check whether you received a reply? Use your private button below.';
-
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'primary';
-        button.textContent = 'View Your Reply 💜';
-
         const receiptUrl = new URL(d.receipt_url, window.location.origin);
 
         if (receiptUrl.origin !== window.location.origin) {
             throw Error('Invalid receipt link.');
         }
 
-        button.onclick = () => {
-            window.location.assign(receiptUrl.href);
-        };
+        // Save receipt link for this browser tab
+        sessionStorage.setItem('whisperboxReceiptUrl', receiptUrl.href);
 
-        const reminder = document.createElement('p');
-        reminder.className = 'small';
-        reminder.textContent =
-            'Keep this private receipt link safe. You will need it to check your reply later.';
-
-        result.append(message, description, button, reminder);
+        showReceiptButton(receiptUrl.href);
 
         document.getElementById('messageForm').reset();
 
