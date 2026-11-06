@@ -1,0 +1,205 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>My Messages | WhisperBox</title>
+    <link rel="stylesheet" href="/static/style.css">
+<style>
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(0, 0, 0, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.modal-overlay.hidden {
+    display: none;
+}
+
+.modal-card {
+    width: 100%;
+    max-width: 360px;
+    margin: 0;
+    text-align: center;
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 20px;
+}
+</style>
+</head>
+<body>
+
+<main class="wrap">
+
+    <header class="profile">
+        <div class="avatar">💌</div>
+        <h1>My Messages</h1>
+        <p class="muted">All your anonymous messages and replies in one place.</p>
+    </header>
+
+    <section class="panel">
+        <div id="messageList">
+            <p class="muted">Loading your messages...</p>
+        </div>
+
+        <p>
+            <a href="/" class="primary"
+               style="text-decoration:none;display:inline-block;">
+                ← Back to WhisperBox
+            </a>
+        </p>
+    </section>
+
+
+
+<div id="deleteDialog" class="modal-overlay hidden">
+    <div class="panel modal-card">
+        <h2>Delete message?</h2>
+        <p class="muted">
+            Are you sure you want to permanently delete this message?
+            This action cannot be undone.
+        </p>
+
+        <div class="modal-actions">
+            <button id="cancelDelete" type="button" class="primary">
+                Cancel
+            </button>
+
+            <button id="confirmDelete" type="button" class="primary">
+                Delete
+            </button>
+        </div>
+    </div>
+</div>
+
+</main>
+
+
+<script>
+const params = new URLSearchParams(window.location.search);
+const inboxToken = params.get('token');
+
+const messageList = document.getElementById('messageList');
+const deleteDialog = document.getElementById('deleteDialog');
+const cancelDelete = document.getElementById('cancelDelete');
+const confirmDelete = document.getElementById('confirmDelete');
+
+let selectedMessageId = null;
+
+cancelDelete.onclick = () => {
+    deleteDialog.classList.add('hidden');
+    selectedMessageId = null;
+};
+
+
+confirmDelete.onclick = async () => {
+    if (!selectedMessageId) return;
+
+    confirmDelete.disabled = true;
+    confirmDelete.textContent = 'Deleting...';
+
+    try {
+        const response = await fetch(
+            `/api/my-messages/${encodeURIComponent(inboxToken)}/${selectedMessageId}`,
+            { method: 'DELETE' }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.detail || 'Could not delete message.');
+        }
+
+        deleteDialog.classList.add('hidden');
+        selectedMessageId = null;
+
+        await loadMessages();
+
+    } catch (error) {
+        alert(error.message);
+
+    } finally {
+        confirmDelete.disabled = false;
+        confirmDelete.textContent = 'Delete';
+    }
+};
+
+
+async function loadMessages() {
+    if (!inboxToken) {
+        messageList.textContent = 'Private inbox link is missing.';
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            `/api/my-messages/${encodeURIComponent(inboxToken)}`
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.detail || 'Could not load messages.');
+        }
+
+        messageList.replaceChildren();
+
+        if (data.messages.length === 0) {
+            localStorage.removeItem('whisperboxReceiptUrl');
+            const empty = document.createElement('p');
+            empty.className = 'muted';
+            empty.textContent = 'No messages yet. Your messages will appear here.';
+            messageList.appendChild(empty);
+            return;
+        }
+
+        data.messages.forEach(message => {
+            const card = document.createElement('div');
+            card.className = 'panel';
+
+            const body = document.createElement('p');
+            body.textContent = message.body;
+
+            const date = document.createElement('p');
+            date.className = 'small';
+            date.textContent = new Date(message.created_at).toLocaleString();
+
+            const reply = document.createElement('p');
+            reply.textContent = message.reply
+                ? '💜 Reply: ' + message.reply
+                : '⏳ No reply yet.';
+
+            const deleteButton = document.createElement('button');
+            deleteButton.type = 'button';
+            deleteButton.className = 'primary';
+            deleteButton.textContent = 'Delete message';
+
+            deleteButton.onclick = () => {
+                selectedMessageId = message.id;
+                deleteDialog.classList.remove('hidden');
+            };
+
+            card.append(body, date, reply, deleteButton);
+            messageList.appendChild(card);
+        });
+
+    } catch (error) {
+        messageList.textContent = error.message;
+    }
+}
+
+loadMessages();
+</script>
+
+</body>
+</html>

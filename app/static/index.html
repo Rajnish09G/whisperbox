@@ -7,6 +7,40 @@
     <title>WhisperBox — Anonymous Messaging & Questions</title>
     <meta name="description" content="WhisperBox lets you receive anonymous messages, explore fun questions, learn about online privacy and enjoy a penalty shootout game.">
     <link rel="stylesheet" href="/static/style.css">
+<style>
+.limit-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(0, 0, 0, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.limit-overlay.hidden {
+    display: none;
+}
+
+.limit-card {
+    width: 100%;
+    max-width: 350px;
+    padding: 28px 22px;
+    border-radius: 18px;
+    background: #fff;
+    color: #222;
+    text-align: center;
+    box-shadow: 0 12px 40px rgba(0,0,0,.25);
+}
+
+.limit-timer {
+    font-size: 38px;
+    font-weight: 700;
+    margin-top: 18px;
+    font-variant-numeric: tabular-nums;
+}
+</style>
 </head>
 <body>
 <main class="wrap">
@@ -126,6 +160,27 @@
     </div>
     </div>
 
+    <div id="limitDialog" class="limit-overlay hidden">
+        <div class="limit-card">
+            <div style="font-size:36px;">⏳</div>
+            <h2>Slow down a little!</h2>
+
+            <p class="muted">
+                You've reached your limit of 5 messages.
+                You can send more when the timer finishes.
+            </p>
+
+            <div id="limitTimer" class="limit-timer">
+                15:00
+            </div>
+
+            <p class="small">Time remaining</p>
+
+            <button id="closeLimitDialog" class="primary" type="button">
+                Got it
+            </button>
+        </div>
+    </div>
 </main>
 
 <script>
@@ -222,6 +277,7 @@ fetch('/api/profile')
 
 // Submit anonymous message
 // Restore the private reply button when returning to WhisperBox
+
 function showReceiptButton(receiptUrl) {
     const result = document.getElementById('result');
     result.replaceChildren();
@@ -243,13 +299,34 @@ function showReceiptButton(receiptUrl) {
         window.location.assign(receiptUrl);
     };
 
+    const inboxUrl = localStorage.getItem('whisperboxInboxUrl');
+
+    if (inboxUrl) {
+        const inboxButton = document.createElement('button');
+        inboxButton.type = 'button';
+        inboxButton.className = 'primary';
+        inboxButton.textContent = 'My Messages 💌';
+
+        inboxButton.style.marginTop = '14px';
+        inboxButton.style.marginLeft = '10px';
+
+        inboxButton.onclick = () => {
+            window.location.assign(inboxUrl);
+        };
+
+        result.append(message, description, button, inboxButton);
+    } else {
+        result.append(message, description, button);
+    }
+
     const reminder = document.createElement('p');
     reminder.className = 'small';
     reminder.textContent =
-        'Keep this private receipt link safe. You will need it to check your reply later.';
+        'Keep your private links safe. You will need them to check your replies and messages later.';
 
-    result.append(message, description, button, reminder);
+    result.append(reminder);
 }
+
 
 // Restore receipt button on page load
 const savedReceiptUrl = localStorage.getItem('whisperboxReceiptUrl');
@@ -267,6 +344,45 @@ window.addEventListener('pageshow', () => {
     }
 });
 
+let limitCountdownInterval = null;
+
+function showLimitDialog(seconds) {
+    const dialog = document.getElementById('limitDialog');
+    const timer = document.getElementById('limitTimer');
+
+    let remaining = Math.max(0, seconds);
+
+    dialog.classList.remove('hidden');
+
+    if (limitCountdownInterval) {
+        clearInterval(limitCountdownInterval);
+    }
+
+    function updateTimer() {
+        const minutes = Math.floor(remaining / 60);
+        const secs = remaining % 60;
+
+        timer.textContent =
+            String(minutes).padStart(2, '0') + ':' +
+            String(secs).padStart(2, '0');
+
+        if (remaining <= 0) {
+            clearInterval(limitCountdownInterval);
+            limitCountdownInterval = null;
+            return;
+        }
+
+        remaining--;
+    }
+
+    updateTimer();
+    limitCountdownInterval = setInterval(updateTimer, 1000);
+}
+
+document.getElementById('closeLimitDialog').onclick = () => {
+    document.getElementById('limitDialog').classList.add('hidden');
+};
+
 // Submit anonymous message
 document.getElementById('messageForm').onsubmit = async e => {
     e.preventDefault();
@@ -283,11 +399,18 @@ document.getElementById('messageForm').onsubmit = async e => {
             },
             body: JSON.stringify({
                 body: document.getElementById('body').value,
-                instagram: document.getElementById('instagram').value
+                instagram: document.getElementById('instagram').value,
+                inbox_token: localStorage.getItem('whisperboxInboxToken')
             })
         });
 
         const d = await r.json();
+
+        if (r.status === 429) {
+            const retryAfter = Number(r.headers.get('Retry-After')) || 900;
+            showLimitDialog(retryAfter);
+            return;
+        }
 
         if (!r.ok) throw Error(d.detail || 'Could not send.');
 
@@ -299,6 +422,20 @@ document.getElementById('messageForm').onsubmit = async e => {
 
         // Save receipt link for this browser tab
         localStorage.setItem('whisperboxReceiptUrl', receiptUrl.href);
+        const inboxUrl = new URL(d.inbox_url, window.location.origin);
+
+        if (inboxUrl.origin !== window.location.origin) {
+            throw Error('Invalid inbox link.');
+        }
+
+        const inboxToken = inboxUrl.searchParams.get('token');
+
+        if (!inboxToken) {
+            throw Error('Inbox token is missing.');
+        }
+
+        localStorage.setItem('whisperboxInboxToken', inboxToken);
+        localStorage.setItem('whisperboxInboxUrl', inboxUrl.href);
 
         showReceiptButton(receiptUrl.href);
 

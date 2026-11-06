@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from .database import Base, engine, get_db
-from .models import Message, LoginAttempt, MessageRateLimit, Report
+from .models import Message, LoginAttempt, MessageRateLimit, Report, SenderInbox
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -52,6 +52,7 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 class MessageIn(BaseModel):
     body: str = Field(min_length=1, max_length=1500)
     instagram: Optional[str] = Field(default=None, max_length=80)
+    inbox_token: Optional[str] = Field(default=None, min_length=1, max_length=128)
 
 
 class LoginIn(BaseModel):
@@ -167,6 +168,7 @@ def profile():
 def ads_txt():
     return "google.com, pub-9718143833972934, DIRECT, f08c47fec0942fa0"
 
+
 @app.post("/api/messages")
 def create_message(
     payload: MessageIn,
@@ -199,18 +201,53 @@ def create_message(
         rate_limit.window_started_at = now
 
     if rate_limit.message_count >= 5:
-        db.commit()
-        raise HTTPException(
-            status_code=429,
-            detail="Message limit reached. Please try again after 15 minutes."
+        remaining_seconds = max(
+            0,
+            int((
+                rate_limit.window_started_at
+                + timedelta(minutes=15)
+                - now
+            ).total_seconds())
         )
 
+        db.commit()
+
+        raise HTTPException(
+            status_code=429,
+            detail="You've reached the message limit. Please wait before sending again.",
+            headers={"Retry-After": str(remaining_seconds)}
+        )
+
+    # Create or reuse the sender's private inbox token
+    inbox_token = payload.inbox_token
+
+    if inbox_token:
+        inbox_hash = token_hash(inbox_token)
+
+        sender_inbox = db.query(SenderInbox).filter(
+            SenderInbox.token_hash == inbox_hash
+        ).first()
+
+        if not sender_inbox:
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid private inbox link. Please start a new inbox."
+            )
+    else:
+        inbox_token = secrets.token_urlsafe(32)
+        inbox_hash = token_hash(inbox_token)
+
+        sender_inbox = SenderInbox(token_hash=inbox_hash)
+        db.add(sender_inbox)
+
+    # Create the individual message receipt token
     token = secrets.token_urlsafe(32)
 
     message = Message(
         body=body,
         sender_instagram=instagram,
-        receipt_hash=token_hash(token)
+        receipt_hash=token_hash(token),
+        sender_inbox_hash=inbox_hash
     )
 
     rate_limit.message_count += 1
@@ -221,8 +258,80 @@ def create_message(
     return {
         "ok": True,
         "receipt_url": f"/reply/{token}",
-        "notice": "Save this private link to check whether a reply arrives."
+        "inbox_url": f"/static/my-messages.html?token={inbox_token}",
+        "notice": "Save your private inbox link to see all your messages and replies."
     }
+
+
+@app.get("/api/my-messages/{inbox_token}")
+def get_my_messages(
+    inbox_token: str,
+    db: Session = Depends(get_db)
+):
+    inbox_hash = token_hash(inbox_token)
+
+    sender_inbox = db.query(SenderInbox).filter(
+        SenderInbox.token_hash == inbox_hash
+    ).first()
+
+    if not sender_inbox:
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid private inbox link."
+        )
+
+    messages = db.query(Message).filter(
+        Message.sender_inbox_hash == inbox_hash
+    ).order_by(Message.created_at.desc()).all()
+
+    return {
+        "ok": True,
+        "messages": [
+            {
+                "id": message.id,
+                "body": message.body,
+                "reply": message.reply,
+                "created_at": message.created_at.isoformat()
+            }
+            for message in messages
+        ]
+    }
+
+
+@app.delete("/api/my-messages/{inbox_token}/{message_id}")
+def delete_my_message(
+    inbox_token: str,
+    message_id: int,
+    db: Session = Depends(get_db)
+):
+    inbox_hash = token_hash(inbox_token)
+
+    sender_inbox = db.query(SenderInbox).filter(
+        SenderInbox.token_hash == inbox_hash
+    ).first()
+
+    if not sender_inbox:
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid private inbox link."
+        )
+
+    message = db.query(Message).filter(
+        Message.id == message_id,
+        Message.sender_inbox_hash == inbox_hash
+    ).first()
+
+    if not message:
+        raise HTTPException(
+            status_code=404,
+            detail="Message not found in this inbox."
+        )
+
+    db.delete(message)
+    db.commit()
+
+    return {"ok": True}
+
 
 @app.get("/api/replies/{token}")
 def read_reply(token: str, db: Session = Depends(get_db)):

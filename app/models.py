@@ -22,12 +22,28 @@ class Message(Base):
     body: Mapped[str] = mapped_column(Text, nullable=False)
     sender_instagram: Mapped[str | None] = mapped_column(String(80), nullable=True)
     receipt_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    sender_inbox_hash: Mapped[str | None] = mapped_column(
+    String(64), nullable=True, index=True)
     reply: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_favorite: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
 
+class SenderInbox(Base):
+    __tablename__ = "sender_inboxes"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+
+    token_hash: Mapped[str] = mapped_column(
+        String(64), unique=True, index=True, nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
 class LoginAttempt(Base):
     __tablename__ = "login_attempts"
