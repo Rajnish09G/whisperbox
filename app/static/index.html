@@ -252,7 +252,7 @@ function showReceiptButton(receiptUrl) {
 }
 
 // Restore receipt button on page load
-const savedReceiptUrl = sessionStorage.getItem('whisperboxReceiptUrl');
+const savedReceiptUrl = localStorage.getItem('whisperboxReceiptUrl');
 
 if (savedReceiptUrl) {
     showReceiptButton(savedReceiptUrl);
@@ -260,7 +260,7 @@ if (savedReceiptUrl) {
 
 // Also restore when returning through browser navigation
 window.addEventListener('pageshow', () => {
-    const savedUrl = sessionStorage.getItem('whisperboxReceiptUrl');
+    const savedUrl = localStorage.getItem('whisperboxReceiptUrl');
 
     if (savedUrl) {
         showReceiptButton(savedUrl);
@@ -298,7 +298,7 @@ document.getElementById('messageForm').onsubmit = async e => {
         }
 
         // Save receipt link for this browser tab
-        sessionStorage.setItem('whisperboxReceiptUrl', receiptUrl.href);
+        localStorage.setItem('whisperboxReceiptUrl', receiptUrl.href);
 
         showReceiptButton(receiptUrl.href);
 
