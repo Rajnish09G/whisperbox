@@ -423,6 +423,19 @@ def get_reports(
         for report in reports
     ]
 
+@app.delete("/api/reports")
+def clear_all_reports(
+    _: bool = Depends(require_owner),
+    db: Session = Depends(get_db)
+):
+    deleted_count = db.query(Report).delete(synchronize_session=False)
+    db.commit()
+
+    return {
+        "ok": True,
+        "deleted": deleted_count
+    }
+
 class ReportStatusUpdate(BaseModel):
     status: str
 
@@ -577,3 +590,53 @@ def delete_message(
     db.commit()
 
     return {"ok": True}
+
+class BulkDeleteIn(BaseModel):
+    message_ids: list[int]
+
+
+@app.post("/api/messages/bulk-delete")
+def bulk_delete_messages(
+    data: BulkDeleteIn,
+    _: bool = Depends(require_owner),
+    db: Session = Depends(get_db)
+):
+    message_ids = data.message_ids
+
+    if not message_ids or len(message_ids) > 100:
+        raise HTTPException(
+            status_code=400,
+            detail="Select between 1 and 100 messages."
+        )
+
+    if any(message_id <= 0 for message_id in message_ids):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid message ID."
+        )
+
+    if len(message_ids) != len(set(message_ids)):
+        raise HTTPException(
+            status_code=400,
+            detail="Duplicate message IDs are not allowed."
+        )
+
+    messages = db.query(Message).filter(
+        Message.id.in_(message_ids)
+    ).all()
+
+    if len(messages) != len(message_ids):
+        raise HTTPException(
+            status_code=404,
+            detail="One or more messages were not found."
+        )
+
+    for message in messages:
+        db.delete(message)
+
+    db.commit()
+
+    return {
+        "ok": True,
+        "deleted": len(messages)
+    }

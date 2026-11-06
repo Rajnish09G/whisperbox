@@ -114,12 +114,35 @@
             <h2>Incoming messages</h2>
             <button class="secondary" id="logout">Log out</button>
         </div>
-        <div id="messages"></div>
+        <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:15px 0;">
+    <label style="display:flex; align-items:center; gap:8px;">
+        <input type="checkbox" id="selectAllMessages">
+        Select All
+    </label>
+
+    <button class="primary" id="deleteSelected" type="button"
+            style="background:#8B3450;">
+        🗑️ Delete Selected
+    </button>
+
+    <span class="small" id="selectedCount">0 selected</span>
+</div>
+
+<div id="messages"></div>
 
         <section class="panel" style="margin-top:24px;">
             <div class="top">
                 <h2>⚑ Reports</h2>
-                <button class="secondary" id="refreshReports" type="button">Refresh</button>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button class="secondary" id="refreshReports" type="button">
+                        Refresh
+                    </button>
+
+                    <button class="primary" id="clearAllReports" type="button"
+                            style="background:#8B3450;">
+                        🗑️ Clear All Reports
+                    </button>
+                </div>
             </div>
             <p class="small">Private reports submitted by visitors and reports you flagged from your inbox.</p>
             <div id="reports" aria-live="polite">
@@ -167,6 +190,75 @@ function showToast(message, type = 'success') {
         toast.classList.remove('show');
     }, 3200);
 }
+
+function updateSelectionCount() {
+    const boxes = [...document.querySelectorAll('.message-select')];
+    const selected = boxes.filter(box => box.checked).length;
+
+    document.getElementById('selectedCount').textContent =
+        `${selected} selected`;
+
+    const selectAll = document.getElementById('selectAllMessages');
+    selectAll.checked = boxes.length > 0 && selected === boxes.length;
+    selectAll.indeterminate = selected > 0 && selected < boxes.length;
+}
+
+// Select or deselect all messages
+document.getElementById('selectAllMessages').addEventListener('change', e => {
+    document.querySelectorAll('.message-select').forEach(box => {
+        box.checked = e.target.checked;
+    });
+
+    updateSelectionCount();
+});
+
+// Permanently delete selected messages
+document.getElementById('deleteSelected').addEventListener('click', async () => {
+    const selectedIds = [...document.querySelectorAll('.message-select:checked')]
+        .map(box => Number(box.value));
+
+    if (selectedIds.length === 0) {
+        showToast('Please select at least one message.', 'error');
+        return;
+    }
+
+    const confirmed = await askConfirmation(
+        'Permanently delete messages?',
+        `You are about to permanently delete ${selectedIds.length} messages. This cannot be undone.`,
+        '🗑️',
+        'Delete Permanently'
+    );
+
+    if (!confirmed) return;
+
+    const button = document.getElementById('deleteSelected');
+    button.disabled = true;
+
+    try {
+        const response = await fetch('/api/messages/bulk-delete', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ message_ids: selectedIds })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            showToast(data.detail || 'Could not delete selected messages.', 'error');
+            return;
+        }
+
+        showToast(`${data.deleted} messages permanently deleted.`);
+        await load();
+
+    } catch {
+        showToast('Unable to connect. Please try again.', 'error');
+    } finally {
+        button.disabled = false;
+    }
+});
 
     function askConfirmation(title, message, icon, confirmText) {
     return new Promise(resolve => {
@@ -344,6 +436,9 @@ async function load() {
 
         const box = document.getElementById('messages');
         box.replaceChildren();
+        document.getElementById('selectAllMessages').checked = false;
+        document.getElementById('selectAllMessages').indeterminate = false;
+        updateSelectionCount();
 
         if (!rows.length) {
             box.textContent = 'No messages yet. Share your profile link to get started.';
@@ -351,6 +446,23 @@ async function load() {
             rows.forEach(m => {
                 const el = document.createElement('article');
                 el.className = 'message';
+
+                // Checkbox for selective deletion
+                const selectLabel = document.createElement('label');
+                selectLabel.style.display = 'flex';
+                selectLabel.style.alignItems = 'center';
+                selectLabel.style.gap = '8px';
+                selectLabel.style.marginBottom = '12px';
+
+                const selectBox = document.createElement('input');
+                selectBox.type = 'checkbox';
+                selectBox.className = 'message-select';
+                selectBox.value = m.id;
+
+                selectBox.addEventListener('change', updateSelectionCount);
+
+                selectLabel.append(selectBox);
+                selectLabel.append(' Select this message');
 
                 const p = document.createElement('p');
                 p.textContent = m.body;
@@ -467,7 +579,7 @@ async function load() {
                 };
 
                 actions.append(save, fav, report, del);
-                el.append(p, meta, reply, actions);
+                el.append(selectLabel, p, meta, reply, actions);
                 box.append(el);
             });
         }
@@ -525,6 +637,40 @@ document.getElementById('logout').onclick = async () => {
 };
 
 document.getElementById('refreshReports').onclick = loadReports;
+document.getElementById('clearAllReports').addEventListener('click', async () => {
+    const confirmed = await askConfirmation(
+        'Clear all reports?',
+        'All report records will be permanently deleted. Original messages will remain untouched.',
+        '🗑️',
+        'Clear All Reports'
+    );
+
+    if (!confirmed) return;
+
+    const button = document.getElementById('clearAllReports');
+    button.disabled = true;
+
+    try {
+        const response = await fetch('/api/reports', {
+            method: 'DELETE'
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            showToast(data.detail || 'Could not clear reports.', 'error');
+            return;
+        }
+
+        showToast(`${data.deleted} reports cleared.`);
+        await loadReports();
+
+    } catch {
+        showToast('Unable to connect. Please try again.', 'error');
+    } finally {
+        button.disabled = false;
+    }
+});
 
 document.getElementById('username').addEventListener('input', () => {
     document.getElementById('loginError').classList.add('hidden');
